@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manchester Airport</title>
+<style>
+  :root {
+    --bg: #050505; --row: #0c0c0c; --row2: #101010; --line: #1c1c1c;
+    --amber: #ffc61a; --dim: #7d6c2c; --white: #f1f1f1; --grey: #8a8a8a;
+    --green: #4be37a; --red: #ff5a4e; --orange: #ff9d2e; --rare: #5fd3ff;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: var(--bg); color: var(--amber); overflow: hidden;
+    font-family: "DejaVu Sans Mono", "Menlo", "Consolas", monospace; user-select: none; }
+  body { display: flex; flex-direction: column; padding: 1.6vh 2vw; gap: 1.4vh; }
+
+  /* ---- top bar ---- */
+  header { display: grid; grid-template-columns: auto 1fr auto; align-items: center; column-gap: 2vw;
+    border-bottom: 2px solid var(--line); padding-bottom: 1.2vh; }
+  .clock { font-size: 8.5vh; font-weight: bold; color: var(--white); letter-spacing: .05em; }
+  .clock .sec { font-size: 4.5vh; color: var(--grey); margin-left: .3em; }
+  .title { text-align: center; }
+  .airport { font-size: 4.6vh; font-weight: bold; letter-spacing: .2em; }
+  .sub { font-size: 2.4vh; color: var(--dim); letter-spacing: .3em; margin-top: .4vh; }
+  .wx { display: flex; justify-content: flex-end; gap: 1.8vw; }
+  .wxi { display: flex; flex-direction: column; align-items: flex-end; }
+  .wxi .lbl { font-size: 2vh; color: var(--dim); letter-spacing: .2em; }
+  .wxi .val { font-size: 4vh; font-weight: bold; color: var(--white); }
+  .wxi .val small { font-size: 2vh; color: var(--grey); margin-left: .3em; }
+
+  /* ---- board ---- */
+  .board { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+  .boardhead { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 1vh; }
+  h1 { font-size: 5.4vh; letter-spacing: .3em; }
+  h1 .plane { display: inline-block; margin-right: .5em; }
+  .dots i { display: inline-block; width: 1.4vh; height: 1.4vh; border-radius: 50%;
+    background: var(--line); margin-left: .8vh; }
+  .dots i.on { background: var(--amber); }
+  .grid { display: grid; grid-template-columns: 13% 17% 1fr 28%; align-items: center; column-gap: 1.2vw; }
+  .cols { font-size: 2.2vh; color: var(--dim); letter-spacing: .2em; padding: 0 1.2vw .8vh; }
+  #rows { flex: 1; display: flex; flex-direction: column; gap: .6vh; perspective: 800px; }
+  .row { flex: 1; font-size: 4.6vh; font-weight: bold; background: var(--row); padding: 0 1.2vw;
+    border-radius: .6vh; transform-origin: top; animation: flip .45s ease-out both; }
+  .row:nth-child(even) { background: var(--row2); }
+  .row span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .time { color: var(--white); }
+  .row .st { color: var(--white); }
+  .row .st.live { color: var(--green); }
+  .row .st.warn { color: var(--orange); }
+  .row .st.bad { color: var(--red); }
+  .row.done span { color: var(--grey); }
+  .row.rare .flight, .row.rare .place { color: var(--rare); }
+  .row.empty { background: transparent; animation: none; }
+  @keyframes flip { from { transform: rotateX(-90deg); opacity: 0; } to { transform: none; opacity: 1; } }
+
+  /* ---- rare visitor banner ---- */
+  .rare-banner { font-size: 3.2vh; font-weight: bold; color: #001018; background: var(--rare);
+    padding: 1vh 1.2vw; border-radius: .6vh; white-space: nowrap; overflow: hidden;
+    text-overflow: ellipsis; animation: pulse 2.5s ease-in-out infinite; }
+  .hidden { display: none !important; }
+  @keyframes pulse { 50% { filter: brightness(.75); } }
+
+  /* ---- ask button + overlay ---- */
+  .ask-btn { font: inherit; font-size: 3vh; font-weight: bold; letter-spacing: .15em; color: #0b0b0b;
+    background: var(--amber); border: 0; border-radius: 4vh; padding: 1.1vh 2.4vw; margin-left: 2vw;
+    cursor: pointer; }
+  .boardhead .right { display: flex; align-items: center; }
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.92); display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 3vh; padding: 6vh 8vw; text-align: center; z-index: 10; }
+  .overlay .q { font-size: 3.4vh; color: var(--grey); }
+  .overlay .a { font-size: 5.4vh; font-weight: bold; color: var(--white); line-height: 1.3; max-height: 60vh; overflow: auto; }
+  .overlay .hint { font-size: 2.4vh; color: var(--dim); letter-spacing: .15em; }
+  .mic { width: 18vh; height: 18vh; border-radius: 50%; background: var(--red); display: flex;
+    align-items: center; justify-content: center; font-size: 8vh; animation: pulse 1.2s ease-in-out infinite; }
+  .mic.thinking { background: var(--amber); animation: spin 1.4s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .overlay input { font: inherit; font-size: 4vh; width: 80vw; padding: 1.2vh 1vw; background: #111;
+    color: var(--white); border: 2px solid var(--dim); border-radius: .8vh; }
+  footer .credit { margin-left: 1.5em; color: var(--grey); }
+  footer .credit.low { color: var(--orange); }
+
+  footer { display: flex; justify-content: space-between; gap: 2vw; font-size: 2vh; color: var(--grey); }
+  footer #metar { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  footer .tag { color: var(--orange); margin-left: 1em; }
+</style>
+</head>
+<body>
+  <header>
+    <div class="clock"><span id="hm">--:--</span><span id="ss" class="sec">--</span></div>
+    <div class="title">
+      <div class="airport">MANCHESTER</div>
+      <div class="sub">EGCC · MAN</div>
+    </div>
+    <div class="wx">
+      <div class="wxi"><span class="lbl">TEMP</span><span class="val" id="temp">--</span></div>
+      <div class="wxi"><span class="lbl">WIND</span><span class="val" id="wind">--</span></div>
+      <div class="wxi"><span class="lbl">RUNWAY</span><span class="val" id="rwy">--</span></div>
+    </div>
+  </header>
+
+  <section class="board">
+    <div class="boardhead">
+      <h1 id="title"></h1>
+      <div class="right">
+        <div class="dots"><i id="dot-arr"></i><i id="dot-dep"></i></div>
+        <button id="askBtn" class="ask-btn hidden">🎤 ASK</button>
+      </div>
+    </div>
+    <div class="grid cols"><span>TIME</span><span>FLIGHT</span><span id="placeHead">FROM</span><span>STATUS</span></div>
+    <div id="rows"></div>
+  </section>
+
+  <div id="rare" class="rare-banner hidden"></div>
+
+  <footer><span id="metar"></span><span><span id="upd"></span><span id="credit" class="credit"></span></span></footer>
+
+  <div id="overlay" class="overlay hidden">
+    <div id="ovMic" class="mic">🎤</div>
+    <div id="ovQ" class="q"></div>
+    <div id="ovA" class="a"></div>
+    <input id="ovInput" class="hidden" placeholder="Type a question and press Enter">
+    <div id="ovHint" class="hint"></div>
+  </div>
+
+<script>
+  let pageSeconds = 15;        // set from the settings page
+  const FETCH_SECONDS = 30;    // how often the page asks the Pi for new data
+  const $ = id => document.getElementById(id);
+  const pad = n => String(n).padStart(2, "0");
+
+  let data = null, page = "arr", pageTimer = null;
+
+  function tick() {
+    const d = new Date();
+    $("hm").textContent = pad(d.getHours()) + ":" + pad(d.getMinutes());
+    $("ss").textContent = pad(d.getSeconds());
+  }
+
+  function span(cls, text) {
+    const s = document.createElement("span");
+    s.className = cls; s.textContent = text ?? "";
+    return s;
+  }
+
+  function renderBoard() {
+    const arr = page === "arr";
+    $("title").textContent = arr ? "✈ ARRIVALS" : "✈ DEPARTURES";
+    $("placeHead").textContent = arr ? "FROM" : "TO";
+    $("dot-arr").className = arr ? "on" : "";
+    $("dot-dep").className = arr ? "" : "on";
+    const rows = $("rows");
+    rows.innerHTML = "";
+    if (!data) return;
+    const list = arr ? data.arrivals : data.departures;
+    for (let i = 0; i < data.rows; i++) {
+      const f = list[i];
+      const row = document.createElement("div");
+      row.style.animationDelay = (i * 0.06) + "s";
+      if (!f) { row.className = "row grid empty"; rows.appendChild(row); continue; }
+      row.className = "row grid" + (f.cls === "done" ? " done" : "") + (f.rare ? " rare" : "");
+      row.append(span("time", f.time), span("flight", (f.rare ? "★" : "") + f.flight),
+                 span("place", f.place.toUpperCase()), span("st " + f.cls, f.status));
+      rows.appendChild(row);
+    }
+  }
+
+  function renderWeather() {
+    const w = data && data.weather;
+    if (!w) return;
+    $("temp").textContent = w.temp != null ? Math.round(w.temp) + "°C" : "--";
+    let wind = "--";
+    if (w.wind_kt === 0) wind = "CALM";
+    else if (w.wind_kt != null) {
+      const dir = typeof w.wind_dir === "number" ? String(w.wind_dir).padStart(3, "0") + "°" : (w.wind_dir || "");
+      wind = `${dir} ${w.wind_kt}KT` + (w.gust_kt ? ` G${w.gust_kt}` : "");
+    }
+    $("wind").textContent = wind;
+    $("rwy").innerHTML = "";
+    $("rwy").append(w.runway || "--", Object.assign(document.createElement("small"), {textContent: "est"}));
+    $("metar").textContent = w.raw || "";
+  }
+
+  function renderRare() {
+    const el = $("rare");
+    const r = (data && data.rare) || [];
+    if (!r.length) { el.classList.add("hidden"); return; }
+    const x = r[0];  // the soonest one
+    el.textContent = `★ RARE VISITOR  ${x.airline} ${x.aircraft.replace(/^(Airbus|Boeing)\s+/, "")} ` +
+      `${x.kind === "arr" ? "from" : "to"} ${x.place} · ${x.kind === "arr" ? "due" : "departs"} ${x.time}` +
+      (r.length > 1 ? `   (+${r.length - 1} more)` : "");
+    el.classList.remove("hidden");
+  }
+
+  function renderCredit() {
+    const el = $("credit");
+    if (!data || data.credit_usd == null) { el.textContent = ""; return; }
+    el.textContent = "AI credit $" + data.credit_usd.toFixed(2);
+    el.className = "credit" + (data.credit_usd < data.low_credit_usd ? " low" : "");
+  }
+
+  function renderFooter(offline) {
+    const upd = $("upd");
+    upd.textContent = offline ? "OFFLINE - retrying" : (data && data.updated ? "Updated " + data.updated : "");
+    if (data && data.demo) upd.append(Object.assign(document.createElement("span"), {className: "tag", textContent: "DEMO DATA"}));
+  }
+
+  async function load() {
+    try {
+      const res = await fetch("/api/board", {cache: "no-store"});
+      data = await res.json();
+      renderWeather(); renderRare(); renderFooter(false); renderCredit();
+      $("askBtn").classList.toggle("hidden", !data.ask_enabled);
+      if (data.page_seconds && data.page_seconds !== pageSeconds) {
+        pageSeconds = data.page_seconds;
+        if (!asking) restartPageTimer();
+      }
+      if (!$("rows").children.length) renderBoard();
+    } catch (e) {
+      renderFooter(true);
+    }
+  }
+
+  function flipPage() {
+    page = page === "arr" ? "dep" : "arr";
+    renderBoard();
+  }
+
+  function restartPageTimer() {
+    clearInterval(pageTimer);
+    pageTimer = setInterval(flipPage, pageSeconds * 1000);
+  }
+
+  // tap the screen to switch between arrivals and departures
+  document.addEventListener("click", () => { if (!asking) { flipPage(); restartPageTimer(); } });
+
+  // ---------------------------------------------------------------- voice questions
+  const MAX_RECORD_SECONDS = 8;     // stops listening automatically after this
+  const ANSWER_SECONDS = 30;        // answer stays up this long unless tapped away
+  let asking = false, recorder = null, stopTimer = null, closeTimer = null;
+
+  function overlay(state, {q = "", a = "", hint = ""} = {}) {
+    $("overlay").classList.toggle("hidden", state === "closed");
+    $("ovMic").classList.toggle("hidden", state === "answer" || state === "typing");
+    $("ovMic").classList.toggle("thinking", state === "thinking");
+    $("ovMic").textContent = state === "thinking" ? "✈" : "🎤";
+    $("ovInput").classList.toggle("hidden", state !== "typing");
+    $("ovQ").textContent = q; $("ovA").textContent = a; $("ovHint").textContent = hint;
+  }
+
+  function closeAsk() {
+    asking = false; clearTimeout(closeTimer); clearTimeout(stopTimer);
+    if (window.speechSynthesis) speechSynthesis.cancel();
+    overlay("closed"); restartPageTimer();
+  }
+
+  async function startAsk(ev) {
+    ev.stopPropagation();
+    asking = true; clearInterval(pageTimer);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({audio: true});
+      const chunks = [];
+      recorder = new MediaRecorder(stream);
+      recorder.ondataavailable = e => chunks.push(e.data);
+      recorder.onstop = () => {
+        stream.getTracks().forEach(t => t.stop());
+        send(new Blob(chunks, {type: recorder.mimeType || "audio/webm"}));
+      };
+      recorder.start();
+      overlay("listening", {hint: "LISTENING… TAP WHEN YOU'VE FINISHED"});
+      stopTimer = setTimeout(() => recorder.state === "recording" && recorder.stop(), MAX_RECORD_SECONDS * 1000);
+    } catch (e) {
+      // no microphone (e.g. testing on a laptop) - fall back to typing
+      overlay("typing", {hint: "NO MICROPHONE FOUND - TYPE INSTEAD · TAP OUTSIDE TO CLOSE"});
+      $("ovInput").value = ""; $("ovInput").focus();
+    }
+  }
+
+  async function send(payload) {
+    overlay("thinking", {q: typeof payload === "string" ? payload : "", hint: "THINKING…"});
+    try {
+      const res = await fetch("/api/ask", typeof payload === "string"
+        ? {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({text: payload})}
+        : {method: "POST", headers: {"Content-Type": payload.type}, body: payload});
+      const r = await res.json();
+      if (r.error) throw new Error(r.error);
+      overlay("answer", {q: r.question ? `“${r.question}”` : "", a: r.answer, hint: "TAP TO CLOSE"});
+      if (r.credit && data) { data.credit_usd = r.credit.balance_usd; renderCredit(); }
+      speak(r.answer);
+    } catch (e) {
+      overlay("answer", {a: "Sorry, something went wrong.", q: String(e.message || e).slice(0, 160), hint: "TAP TO CLOSE"});
+    }
+    clearTimeout(closeTimer);
+    closeTimer = setTimeout(closeAsk, ANSWER_SECONDS * 1000);
+  }
+
+  function speak(text) {
+    if (!data || !data.speak_answers || !window.speechSynthesis) return;
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "en-GB"; u.rate = 1.0;
+    speechSynthesis.speak(u);
+  }
+
+  $("askBtn").addEventListener("click", startAsk);
+  $("overlay").addEventListener("click", ev => {
+    ev.stopPropagation();
+    if (ev.target === $("ovInput")) return;
+    if (recorder && recorder.state === "recording") { clearTimeout(stopTimer); recorder.stop(); return; }
+    if ($("ovMic").classList.contains("thinking")) return;  // wait for the answer
+    closeAsk();
+  });
+  $("ovInput").addEventListener("keydown", ev => {
+    if (ev.key === "Enter" && ev.target.value.trim()) send(ev.target.value.trim());
+  });
+
+  tick(); setInterval(tick, 1000);
+  renderBoard(); load(); setInterval(load, FETCH_SECONDS * 1000);
+  restartPageTimer();
+</script>
+</body>
+</html>

@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flight Board Settings</title>
+<style>
+  :root { --bg: #050505; --card: #111; --line: #242424; --amber: #ffc61a; --dim: #8f7d36;
+    --white: #f1f1f1; --grey: #9a9a9a; --green: #4be37a; --red: #ff5a4e; --orange: #ff9d2e; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--white); font: 16px/1.45 -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding: 20px 16px 120px; max-width: 640px; margin: 0 auto; }
+  h1 { color: var(--amber); font-family: "DejaVu Sans Mono", Menlo, Consolas, monospace; letter-spacing: .15em;
+    font-size: 22px; margin-bottom: 4px; }
+  .sub { color: var(--grey); font-size: 14px; margin-bottom: 20px; }
+  .sub a { color: var(--amber); }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+  h2 { font-size: 13px; letter-spacing: .15em; color: var(--dim); text-transform: uppercase; margin-bottom: 12px; }
+  .field { margin-bottom: 16px; }
+  .field:last-child { margin-bottom: 0; }
+  label { display: block; font-weight: 600; margin-bottom: 4px; }
+  .help { color: var(--grey); font-size: 13px; margin-top: 4px; }
+  input[type=number], input[type=text], input[type=password], select, textarea {
+    width: 100%; font: inherit; color: var(--white); background: #000; border: 1px solid #333;
+    border-radius: 8px; padding: 10px 12px; }
+  textarea { min-height: 150px; font-family: "DejaVu Sans Mono", Menlo, Consolas, monospace; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid var(--amber); border-color: transparent; }
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row input { flex: 1; }
+  .switch { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+  .switch input { width: 48px; height: 28px; accent-color: var(--amber); flex: none; }
+  button { font: inherit; font-weight: 700; border: 0; border-radius: 8px; padding: 10px 16px; cursor: pointer; }
+  .primary { background: var(--amber); color: #000; }
+  .secondary { background: #262626; color: var(--white); }
+  .danger { background: #3a1513; color: var(--red); }
+  .status { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 15px; }
+  .status dt { color: var(--grey); }
+  .ok { color: var(--green); } .warn { color: var(--orange); } .bad { color: var(--red); }
+  .key-current { font-family: Menlo, Consolas, monospace; color: var(--grey); }
+  .savebar { position: fixed; left: 0; right: 0; bottom: 0; background: rgba(5,5,5,.96); border-top: 1px solid var(--line);
+    padding: 12px 16px; display: flex; justify-content: center; gap: 12px; align-items: center; }
+  .savebar .msg { font-size: 14px; color: var(--grey); max-width: 360px; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+  <h1>✈ FLIGHT BOARD</h1>
+  <p class="sub">Settings · changes apply straight away · <a href="/">view the board</a></p>
+
+  <section>
+    <h2>Status</h2>
+    <dl class="status" id="status"><dt>Loading…</dt><dd></dd></dl>
+  </section>
+
+  <section>
+    <h2>Board</h2>
+    <div class="field">
+      <label for="rows">Flights shown per page</label>
+      <input type="number" id="rows" min="3" max="12">
+      <p class="help">Fewer rows means bigger text. 8 suits the 7" screen.</p>
+    </div>
+    <div class="field">
+      <label for="page_seconds">Seconds before switching arrivals ⇄ departures</label>
+      <input type="number" id="page_seconds" min="5" max="120">
+    </div>
+    <div class="field">
+      <label for="rare_types">Rare visitors</label>
+      <textarea id="rare_types" spellcheck="false"></textarea>
+      <p class="help">One per line. Any aircraft whose type contains one of these gets a ★ and the banner,
+        e.g. <b>A380</b>, <b>747</b>, <b>An-124</b>, <b>Dreamlifter</b>.</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>Questions</h2>
+    <div class="field switch">
+      <div><label for="speak_answers">Read answers aloud</label></div>
+      <input type="checkbox" id="speak_answers">
+    </div>
+    <div class="field switch">
+      <div><label for="web_search">Search the web for general questions</label>
+        <p class="help">Costs a little extra per search.</p></div>
+      <input type="checkbox" id="web_search">
+    </div>
+    <div class="field">
+      <label for="whisper_model">Speech recognition</label>
+      <select id="whisper_model">
+        <option value="tiny.en">Fastest (tiny)</option>
+        <option value="base.en">Balanced (base) - recommended</option>
+        <option value="small.en">Most accurate (small) - slower</option>
+      </select>
+      <p class="help">Try "Most accurate" if it keeps mishearing you.</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>AI credit</h2>
+    <div class="field">
+      <label for="credit">Credit left (US$)</label>
+      <div class="row">
+        <input type="number" id="credit" min="0" step="0.01">
+        <button class="secondary" id="setCredit">Set</button>
+      </div>
+      <p class="help">After topping up at console.anthropic.com, enter the balance shown there and press Set.
+        The board then counts down from it.</p>
+    </div>
+    <div class="field">
+      <label for="low_credit_usd">Warn when credit drops below (US$)</label>
+      <input type="number" id="low_credit_usd" min="0" step="0.5">
+    </div>
+  </section>
+
+  <section>
+    <h2>Accounts &amp; data</h2>
+    <div class="field">
+      <label>Flight data key (AeroDataBox)</label>
+      <div class="row"><span class="key-current" id="aerodatabox_key_cur"></span>
+        <button class="secondary" data-change="aerodatabox_key">Change</button></div>
+      <input type="password" id="aerodatabox_key" class="hidden" placeholder="Paste new key" autocomplete="off">
+    </div>
+    <div class="field">
+      <label>Claude key (Anthropic)</label>
+      <div class="row"><span class="key-current" id="anthropic_key_cur"></span>
+        <button class="secondary" data-change="anthropic_key">Change</button></div>
+      <input type="password" id="anthropic_key" class="hidden" placeholder="Paste new key" autocomplete="off">
+      <p class="help">For safety only the last 4 characters are shown. Paste a new key to replace it.</p>
+    </div>
+    <div class="field">
+      <label for="flights_refresh_minutes">Check for new flights every (minutes)</label>
+      <input type="number" id="flights_refresh_minutes" min="1" max="60" step="1">
+      <p class="help">The free flight plan has a monthly limit. 5 minutes stays well inside it.</p>
+    </div>
+  </section>
+
+  <section>
+    <h2>Restart</h2>
+    <p class="help" style="margin-bottom:12px">If the board ever gets stuck, this restarts it. It takes about 10 seconds.</p>
+    <button class="danger" id="restart">Restart the board</button>
+  </section>
+
+  <div class="savebar">
+    <span class="msg" id="msg">No changes</span>
+    <button class="primary" id="save">Save</button>
+  </div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const FIELDS = ["rows", "page_seconds", "rare_types", "speak_answers", "web_search",
+                  "whisper_model", "low_credit_usd", "flights_refresh_minutes"];
+  let dirty = false;
+
+  function msg(text, cls = "") { $("msg").textContent = text; $("msg").className = "msg " + cls; }
+
+  function fill(p) {
+    const s = p.settings;
+    for (const f of FIELDS) {
+      const el = $(f);
+      if (el.type === "checkbox") el.checked = !!s[f];
+      else if (f === "rare_types") el.value = s[f].join("\n");
+      else el.value = s[f];
+    }
+    for (const k of ["aerodatabox_key", "anthropic_key"]) {
+      $(k + "_cur").textContent = s[k] || "not set";
+      $(k).value = ""; $(k).classList.add("hidden");
+    }
+    const st = p.status;
+    const cls = t => /problem|off|demo/i.test(t) ? "warn" : "ok";
+    $("status").innerHTML = "";
+    const rows = [
+      ["Flights", st.flights, cls(st.flights)],
+      ["Weather", st.weather, cls(st.weather)],
+      ["Questions", st.voice, cls(st.voice)],
+      ["Credit left", "$" + st.credit_usd.toFixed(2), st.credit_usd < s.low_credit_usd ? "warn" : "ok"],
+      ["Asked so far", `${st.questions} questions · $${st.spent_usd.toFixed(2)} spent`, ""],
+    ];
+    for (const [k, v, c] of rows) {
+      $("status").append(Object.assign(document.createElement("dt"), {textContent: k}),
+                         Object.assign(document.createElement("dd"), {textContent: v, className: c}));
+    }
+    $("credit").value = st.credit_usd.toFixed(2);
+    dirty = false; msg("No changes");
+  }
+
+  async function call(url, body) {
+    const res = await fetch(url, body === undefined ? {} :
+      {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+    const data = await res.json();
+    if (!res.ok || data.error) throw new Error(data.error || res.statusText);
+    return data;
+  }
+
+  async function load() {
+    try { fill(await call("/api/settings")); }
+    catch (e) { msg("Can't reach the board: " + e.message, "bad"); }
+  }
+
+  document.addEventListener("input", e => {
+    if (e.target.id === "credit") return;
+    dirty = true; msg("Unsaved changes", "warn");
+  });
+
+  document.querySelectorAll("[data-change]").forEach(btn => btn.addEventListener("click", () => {
+    const input = $(btn.dataset.change);
+    input.classList.remove("hidden"); input.focus();
+  }));
+
+  $("save").addEventListener("click", async () => {
+    const body = {};
+    for (const f of FIELDS) body[f] = $(f).type === "checkbox" ? $(f).checked : $(f).value;
+    for (const k of ["aerodatabox_key", "anthropic_key"]) if ($(k).value.trim()) body[k] = $(k).value.trim();
+    msg("Saving…");
+    try { fill(await call("/api/settings", body)); msg("Saved ✓ - the board has updated", "ok"); }
+    catch (e) { msg(e.message, "bad"); }
+  });
+
+  $("setCredit").addEventListener("click", async () => {
+    try {
+      fill(await call("/api/credit", {balance_usd: $("credit").value}));
+      msg("Credit set to $" + Number($("credit").value).toFixed(2) + " ✓", "ok");
+    } catch (e) { msg(e.message, "bad"); }
+  });
+
+  $("restart").addEventListener("click", async () => {
+    if (!confirm("Restart the flight board?")) return;
+    try { await call("/api/restart", {}); } catch (e) {}
+    msg("Restarting…", "warn");
+    setTimeout(function wait() {
+      fetch("/api/settings").then(r => r.ok ? (load(), msg("Back up ✓", "ok")) : setTimeout(wait, 1500))
+                            .catch(() => setTimeout(wait, 1500));
+    }, 3000);
+  });
+
+  window.addEventListener("beforeunload", e => { if (dirty) e.preventDefault(); });
+  load();
+  setInterval(() => { if (!dirty) load(); }, 30000);
+</script>
+</body>
+</html>

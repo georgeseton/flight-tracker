@@ -1,0 +1,5 @@
+# Holds API keys and the credit balance - never commit
+config.json
+credit.json
+*.tmp
+__pycache__/

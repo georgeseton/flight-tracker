@@ -1,0 +1,30 @@
+{
+  "aerodatabox_key": "PASTE-YOUR-RAPIDAPI-KEY-HERE",
+  "airport_icao": "EGCC",
+  "flights_refresh_seconds": 300,
+  "weather_refresh_seconds": 600,
+  "rows": 8,
+  "rare_types": [
+    "A380",
+    "747",
+    "A340",
+    "An-124",
+    "An-225",
+    "C-17",
+    "A400M",
+    "Concorde"
+  ],
+  "port": 8080,
+  "anthropic_key": "PASTE-YOUR-ANTHROPIC-API-KEY-HERE",
+  "claude_model": "claude-haiku-5-5",
+  "claude_prices": {
+    "input_per_mtok": 0.1,
+    "output_per_mtok": 0.5,
+    "cache_read_per_mtok": 0.01,
+    "per_web_search": 0.01
+  },
+  "web_search": true,
+  "whisper_model": "base.en",
+  "speak_answers": true,
+  "low_credit_usd": 1.0
+}
