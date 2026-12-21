@@ -77,6 +77,23 @@ speech model, web search, the AI credit balance, the API keys, and how often fli
 and he can restart the board. Changes apply straight away and are saved to `config.json`.
 API keys only ever show their last 4 characters.
 
+## 6. The Qt app (alternative screen)
+
+`qt/` holds a native Qt version of the screen. It shows the same board, with the same
+Ask button and flip animation, using the same back end, so you can use either.
+
+On your Mac:
+
+    pip3 install PySide6
+    python3 board.py                     # terminal 1: the back end
+    python3 qt/board_app.py --type       # terminal 2: the Qt screen
+
+`--type` makes ASK open a text box instead of using the mic (handy on a laptop).
+F11 toggles full screen, Esc closes a question, Ctrl+Q quits.
+
+On the Pi, `setup.sh` installs it too. Choose **Screen app → Qt app** on the settings page
+and the screen swaps over within a few seconds. Switch back the same way.
+
 ## Tweaks
 
 - `rows`: how many flights show per page.

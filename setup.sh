@@ -22,7 +22,8 @@ fi
 
 step "Installing system packages (a few minutes the first time)"
 sudo apt-get update -qq
-sudo apt-get install -y -qq git python3-venv python3-pip curl
+sudo apt-get install -y -qq git python3-venv python3-pip curl \
+  libxcb-cursor0 espeak-ng   # for the Qt app: X11 fallback and a spoken-answer fallback
 if ! command -v chromium >/dev/null && ! command -v chromium-browser >/dev/null; then
   sudo apt-get install -y -qq chromium || sudo apt-get install -y -qq chromium-browser
 fi
@@ -34,10 +35,10 @@ else
   git clone "$REPO" "$APP_DIR"
 fi
 
-step "Installing speech recognition (faster-whisper)"
+step "Installing speech recognition and the Qt app (the biggest download)"
 [ -d "$APP_DIR/.venv" ] || python3 -m venv "$APP_DIR/.venv"
 "$APP_DIR/.venv/bin/pip" install -q --upgrade pip
-"$APP_DIR/.venv/bin/pip" install -q faster-whisper
+"$APP_DIR/.venv/bin/pip" install -q faster-whisper PySide6
 
 step "Downloading the speech model now, so the first question isn't slow"
 WHISPER_MODEL="$(python3 -c "import json,sys
@@ -75,26 +76,14 @@ sudo systemctl enable flightboard >/dev/null
 sudo systemctl restart flightboard
 
 step "Opening it full screen when the desktop starts"
-cat > "$APP_DIR/kiosk.sh" <<'EOF'
-#!/usr/bin/env bash
-# Waits for the board to be up, then shows it full screen with the mic allowed.
-for _ in $(seq 1 60); do
-  curl -fs http://localhost:8080/api/board >/dev/null && break
-  sleep 2
-done
-BROWSER="$(command -v chromium || command -v chromium-browser)"
-exec "$BROWSER" --kiosk --noerrdialogs --disable-infobars --no-first-run \
-  --password-store=basic --use-fake-ui-for-media-stream \
-  --disable-session-crashed-bubble --check-for-update-interval=31536000 \
-  http://localhost:8080
-EOF
-chmod +x "$APP_DIR/kiosk.sh"
+rm -f "$APP_DIR/kiosk.sh"   # older launcher, replaced by screen.sh
+chmod +x "$APP_DIR/screen.sh"
 mkdir -p "$HOME/.config/autostart"
 cat > "$HOME/.config/autostart/flightboard.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=Flight board
-Exec=$APP_DIR/kiosk.sh
+Exec=$APP_DIR/screen.sh
 X-GNOME-Autostart-enabled=true
 EOF
 
@@ -120,6 +109,7 @@ if [ "${OK:-}" = 1 ]; then
 
   Next:
    1. Add the flight data and Claude keys on the settings page, then set the credit.
+      "Screen app" there switches between the browser and the Qt app.
    2. Rotate the screen to landscape: Preferences > Screen Configuration.
    3. Reboot (sudo reboot) and the board opens full screen by itself.
 

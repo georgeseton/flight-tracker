@@ -37,7 +37,8 @@ DEFAULT_CONFIG = {
     "flights_refresh_seconds": 300,  # keep generous to stay inside the free tier
     "weather_refresh_seconds": 600,
     "rows": 8,
-    "page_seconds": 15,              # how long arrivals/departures each show before flipping
+    "page_seconds": 15,
+    "display_app": "web",            # what the Pi's screen shows: "web" (browser) or "qt" (Qt app)              # how long arrivals/departures each show before flipping
     "rare_types": ["A380", "747", "A340", "An-124", "An-225", "C-17", "A400M", "Concorde"],
     "port": 8080,
     # --- voice questions ---
@@ -349,7 +350,7 @@ def settings_payload() -> dict:
         updated = STATE["flights_at"]
     return {
         "settings": {
-            "rows": CFG["rows"], "page_seconds": CFG["page_seconds"],
+            "rows": CFG["rows"], "page_seconds": CFG["page_seconds"], "display_app": CFG["display_app"],
             "rare_types": CFG["rare_types"], "speak_answers": CFG["speak_answers"],
             "whisper_model": CFG["whisper_model"], "web_search": CFG["web_search"],
             "low_credit_usd": CFG["low_credit_usd"],
@@ -399,6 +400,10 @@ def apply_settings(body: dict) -> dict:
     for flag in ("speak_answers", "web_search"):
         if flag in body:
             new[flag] = bool(body[flag])
+    if "display_app" in body:
+        if body["display_app"] not in ("web", "qt"):
+            raise ValueError("Screen app must be web or qt")
+        new["display_app"] = body["display_app"]
     if "whisper_model" in body:
         if body["whisper_model"] not in WHISPER_MODELS:
             raise ValueError("Unknown speech model")

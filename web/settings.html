@@ -64,6 +64,14 @@
       <input type="number" id="page_seconds" min="5" max="120">
     </div>
     <div class="field">
+      <label for="display_app">Screen app</label>
+      <select id="display_app">
+        <option value="web">Browser (kiosk)</option>
+        <option value="qt">Qt app</option>
+      </select>
+      <p class="help">Both show the same board. The screen switches over within a few seconds of saving.</p>
+    </div>
+    <div class="field">
       <label for="rare_types">Rare visitors</label>
       <textarea id="rare_types" spellcheck="false"></textarea>
       <p class="help">One per line. Any aircraft whose type contains one of these gets a ★ and the banner,
@@ -145,7 +153,7 @@
 
 <script>
   const $ = id => document.getElementById(id);
-  const FIELDS = ["rows", "page_seconds", "rare_types", "speak_answers", "web_search",
+  const FIELDS = ["rows", "page_seconds", "display_app", "rare_types", "speak_answers", "web_search",
                   "whisper_model", "low_credit_usd", "flights_refresh_minutes"];
   let dirty = false;
 
