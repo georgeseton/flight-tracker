@@ -3,3 +3,5 @@ config.json
 credit.json
 *.tmp
 __pycache__/
+.venv/
+kiosk.sh

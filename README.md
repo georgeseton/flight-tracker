@@ -28,32 +28,19 @@ If the API fails, the board keeps showing the last good data.
 
 ## 3. On the Raspberry Pi
 
-Copy the folder to `/home/pi/man-board`, then:
+1. Flash **Raspberry Pi OS (64-bit)** with Raspberry Pi Imager. In its settings, set the hostname
+   to `flightboard`, your username and password, Wi-Fi, and turn on SSH.
+2. Boot the Pi, then from your Mac: `ssh yourname@flightboard.local`
+3. Paste this one line:
 
-**Start the server at boot.** Create `/etc/systemd/system/man-board.service`:
+       curl -fsSL https://raw.githubusercontent.com/georgeseton/flight-tracker/main/setup.sh | bash
 
-    [Unit]
-    Description=Manchester desk board
-    After=network-online.target
+   It installs everything (including speech recognition), starts the board at boot and
+   opens it full screen on the display. Running it again later updates to the latest code
+   without touching your settings or keys.
+4. Rotate the screen to landscape in Preferences → Screen Configuration, then `sudo reboot`.
 
-    [Service]
-    ExecStart=/usr/bin/python3 /home/pi/man-board/board.py
-    Restart=always
-    User=pi
-
-    [Install]
-    WantedBy=multi-user.target
-
-Then run `sudo systemctl enable --now man-board`.
-
-**Open it full screen at login.** Add this line to `~/.config/labwc/autostart`:
-
-    chromium --kiosk --noerrdialogs --disable-infobars http://localhost:8080 &
-
-(On older Raspberry Pi OS the command is `chromium-browser`.)
-
-**Rotate the screen.** The Touch Display 2 is portrait by default. Set it to landscape
-in Preferences → Screen Configuration.
+If anything goes wrong: `journalctl -u flightboard -n 50` shows the board's log.
 
 ## 4. Voice questions and the credit counter
 
@@ -63,11 +50,8 @@ for anything else), and the answer appears in big text and is read aloud.
 
 1. **Hardware:** a USB microphone. A USB speakerphone (mic and speaker in one) is
    easiest, because the Pi 5 has no headphone socket.
-2. **Install speech-to-text on the Pi** (the one extra install):
-
-       pip install faster-whisper --break-system-packages
-
-   The first question after boot takes a little longer while the model loads.
+2. **Speech-to-text** is installed by `setup.sh`. The first question after boot takes a
+   little longer while the model loads.
 3. **API key:** create one at console.anthropic.com, add some credit, set a monthly
    spend limit, and put the key in `config.json` as `anthropic_key`.
 4. **Tell the board how much credit you added:**
@@ -77,8 +61,6 @@ for anything else), and the answer appears in big text and is read aloud.
    The footer then counts down ("AI credit $9.98") using the token usage of each answer,
    and turns orange below $1. Run the same command again whenever you top up.
    It's an estimate. The Console has the true figure.
-5. **Let Chromium use the mic without asking:** add `--use-fake-ui-for-media-stream`
-   to the kiosk command in step 3.
 
 Using Haiku 5.5, a typical flight question costs about $0.0004, so around 2,500 questions
 per dollar. Web searches cost extra, so a general-knowledge question costs a bit more.
