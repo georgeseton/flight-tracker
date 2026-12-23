@@ -428,7 +428,7 @@ def apply_settings(body: dict) -> dict:
     global DEMO, ASK_ENABLED
     new = {}
     if "rows" in body:
-        new["rows"] = _num(body["rows"], 3, 12, "Rows", int)
+        new["rows"] = _num(body["rows"], 3, 15, "Rows", int)
     if "page_seconds" in body:
         new["page_seconds"] = _num(body["page_seconds"], 5, 120, "Seconds per page", int)
     if "low_credit_usd" in body:
@@ -589,6 +589,8 @@ def board_payload() -> dict:
 
 
 class Handler(SimpleHTTPRequestHandler):
+    is_page = False
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(WEB_DIR), **kwargs)
 
@@ -606,7 +608,13 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
+        self.is_page = True
         super().do_GET()
+
+    def end_headers(self):
+        if self.is_page:  # or browsers keep showing the old page after an update
+            self.send_header("Cache-Control", "no-cache")
+        super().end_headers()
 
     def _json(self, result: dict, code: int = 200):
         data = json.dumps(result).encode()
