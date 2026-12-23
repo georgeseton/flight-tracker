@@ -101,7 +101,7 @@ def simplify(ac: dict) -> dict | None:
         return None     # on the ground at another airport
     return {"callsign": callsign, "hex": (ac.get("hex") or "").lower(), "ground": ground,
             "alt": 0 if ground else alt, "dist": dist, "speed": ac.get("gs") or 0,
-            "climb": ac.get("baro_rate") or 0}
+            "climb": ac.get("baro_rate") or 0, "type": (ac.get("t") or "").upper()}
 
 
 def is_done(fl: dict) -> bool:
@@ -191,7 +191,7 @@ def observe(kind: str, fl: dict, ac: dict, now: datetime) -> bool:
         # first seen airborne: work back from how far it has got
         phase, at = "departed", now - timedelta(minutes=min(20, ac["dist"] / 5))
     fl["live"] = {"phase": phase, "seen": now, "at": at, "hex": ac["hex"], "callsign": ac["callsign"],
-                  "low": not ac["ground"] and ac["alt"] < 1500 and ac["dist"] < 5}
+                  "type": ac["type"], "low": not ac["ground"] and ac["alt"] < 1500 and ac["dist"] < 5}
     return phase != old.get("phase")
 
 

@@ -316,10 +316,11 @@ Window {
 
             Repeater {
                 model: [
-                    { text: "TIME", x: 0, w: 0.13 },
-                    { text: "FLIGHT", x: 0.13, w: 0.17 },
-                    { text: win.page === "arr" ? "FROM" : "TO", x: 0.30, w: 0.40 },
-                    { text: "STATUS", x: 0.72, w: 0.28 }
+                    { text: "TIME", x: 0, w: 0.10 },
+                    { text: "FLIGHT", x: 0.11, w: 0.15 },
+                    { text: win.page === "arr" ? "FROM" : "TO", x: 0.27, w: 0.27 },
+                    { text: "AIRLINE", x: 0.55, w: 0.18 },
+                    { text: "STATUS", x: 0.74, w: 0.26 }
                 ]
                 delegate: BoardText {
                     required property var modelData
@@ -389,31 +390,48 @@ Window {
 
                     BoardText {
                         x: rowRect.pad
-                        width: 0.13 * rowRect.w
+                        width: 0.10 * rowRect.w
                         height: rowRect.height
                         text: rowRect.f ? rowRect.f.time : ""
                         color: rowRect.done ? win.cGrey : win.cWhite
                         font.pixelSize: rowRect.textSize
                     }
                     BoardText {
-                        x: rowRect.pad + 0.13 * rowRect.w
-                        width: 0.17 * rowRect.w
+                        x: rowRect.pad + 0.11 * rowRect.w
+                        width: 0.15 * rowRect.w
                         height: rowRect.height
                         text: rowRect.f ? (rowRect.isRare ? "★" : "") + rowRect.f.flight : ""
                         color: rowRect.done ? win.cGrey : (rowRect.isRare ? win.cRare : win.cAmber)
                         font.pixelSize: rowRect.textSize
                     }
                     BoardText {
-                        x: rowRect.pad + 0.30 * rowRect.w
-                        width: 0.40 * rowRect.w
+                        x: rowRect.pad + 0.27 * rowRect.w
+                        width: 0.27 * rowRect.w
                         height: rowRect.height
-                        text: rowRect.f ? rowRect.f.place.toUpperCase() : ""
+                        text: rowRect.f ? rowRect.f.place.replace(/ Island$/, "").toUpperCase() : ""
                         color: rowRect.done ? win.cGrey : (rowRect.isRare ? win.cRare : win.cAmber)
                         font.pixelSize: rowRect.textSize
                     }
+                    Column {
+                        x: rowRect.pad + 0.55 * rowRect.w
+                        width: 0.18 * rowRect.w
+                        anchors.verticalCenter: parent.verticalCenter
+                        BoardText {
+                            width: parent.width
+                            text: rowRect.f ? rowRect.f.airline : ""
+                            color: rowRect.done ? win.cGrey : win.cWhite
+                            font.pixelSize: Math.max(1, rowRect.textSize * 0.5)
+                        }
+                        BoardText {
+                            width: parent.width
+                            text: rowRect.f && rowRect.f.plane ? rowRect.f.plane : ""
+                            color: win.cGrey
+                            font.pixelSize: Math.max(1, rowRect.textSize * 0.5)
+                        }
+                    }
                     BoardText {
-                        x: rowRect.pad + 0.72 * rowRect.w
-                        width: 0.28 * rowRect.w
+                        x: rowRect.pad + 0.74 * rowRect.w
+                        width: 0.26 * rowRect.w
                         height: rowRect.height
                         text: rowRect.f ? rowRect.f.status : ""
                         color: win.statusColour(rowRect.f)

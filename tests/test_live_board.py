@@ -13,6 +13,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import board
 import live
+import planes
 import timetable
 
 NOW = datetime(2026, 12, 23, 16, 37, tzinfo=board.LONDON)
@@ -122,6 +123,23 @@ class Matching(unittest.TestCase):
         arr = [flight("LS 1", "EXS", "LPFR", 5, status="Canceled")]
         see([SEEN[2]], arr, [])
         self.assertEqual(board.status_text(arr[0], "arr", NOW)[0], "CANCELLED")
+
+
+class Planes(unittest.TestCase):
+    def test_short_names(self):
+        for name, expected in (("Airbus A320 NEO", "A320neo"), ("Airbus A321neo", "A321neo"), ("ATR 72", "ATR 72"),
+                               ("Boeing 737-800 (winglets)", "737-800"), ("Boeing 737 MAX 8", "737 MAX 8"), ("", "")):
+            self.assertEqual(planes.short(name), expected)
+
+    def test_aircraft_seen_beats_the_planned_one(self):
+        now = datetime.now(board.LONDON)
+        arr = [flight("LS 896", "EXS", "LPFR", 8, now, aircraft="Boeing 737")]
+        shown = lambda: {k: board.build_board(arr, [])["arrivals"][0][k] for k in ("plane", "rare")}
+        self.assertEqual(shown(), {"plane": "737", "rare": False})
+        for code, expected in (("B744", {"plane": "747-400", "rare": True}), ("ZZZZ", {"plane": "737", "rare": False})):
+            seen = [{**aircraft([SEEN[2]])[0], "t": code}]
+            live.apply(live.candidates(seen, arr, []), arr, [], FakeRoutes(), "EGCC", now)
+            self.assertEqual(shown(), expected)
 
 
 class Wording(unittest.TestCase):
