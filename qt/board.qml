@@ -453,7 +453,9 @@ Window {
                 BoardText {
                     height: parent.height
                     text: !backend.online ? "OFFLINE - retrying"
-                          : (win.board && win.board.updated ? "Updated " + win.board.updated : "")
+                          : (win.board && win.board.updated
+                             ? (win.board.live_updated ? "Live " + win.board.live_updated + " · " : "")
+                               + "Timetable " + win.board.updated : "")
                     color: backend.online ? win.cGrey : win.cOrange
                     font.pixelSize: 14 * u
                     font.bold: false

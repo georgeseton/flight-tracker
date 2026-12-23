@@ -1,6 +1,9 @@
 # Holds API keys and the credit balance - never commit
 config.json
 credit.json
+# Stored flights and routes - rebuilt by the board
+flights.json
+routes.json
 *.tmp
 __pycache__/
 .venv/

@@ -2,7 +2,8 @@
 """
 Manchester Airport desk board.
 
-Fetches arrivals/departures from AeroDataBox and live weather (METAR) from
+Fetches the timetable from AeroDataBox a few times a day (timetable.py), live
+aircraft from adsb.fi every minute (live.py) and weather (METAR) from
 aviationweather.gov, then serves a full-screen airport-style board.
 
     python3 board.py          # then open http://localhost:8080
@@ -19,6 +20,7 @@ import sys
 import random
 import threading
 import time
+import urllib.error
 import urllib.request
 from datetime import datetime, timedelta
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -26,6 +28,8 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import assistant
+import live
+import timetable
 
 HERE = Path(__file__).resolve().parent
 WEB_DIR = HERE / "web"
@@ -34,7 +38,12 @@ LONDON = ZoneInfo("Europe/London")
 DEFAULT_CONFIG = {
     "aerodatabox_key": "",           # RapidAPI key - leave blank for demo mode
     "airport_icao": "EGCC",
-    "flights_refresh_seconds": 300,  # keep generous to stay inside the free tier
+    "airport_lat": 53.3537,
+    "airport_lon": -2.2750,
+    "monthly_units": 400,            # AeroDataBox allowance; the board stops short of it
+    "flight_fetch_times": ["05:00", "08:00", "11:00", "14:00", "17:30", "21:00"],  # UK time, 2 units each
+    "live_aircraft": True,           # landings and departures from adsb.fi
+    "live_refresh_seconds": 60,
     "weather_refresh_seconds": 600,
     "rows": 8,
     "page_seconds": 15,
@@ -110,13 +119,19 @@ def normalise(f: dict, kind: str) -> dict:
                               or here.get("runwayTime")),
         "status": f.get("status") or "Unknown",
         "aircraft": (f.get("aircraft") or {}).get("model") or "",
+        # for recognising the aircraft in the live feed
+        "airline_icao": (f.get("airline") or {}).get("icao") or "",
+        "place_icao": airport.get("icao") or "",
+        "callsign": (f.get("callSign") or "").replace(" ", "").upper(),
+        "hex": ((f.get("aircraft") or {}).get("modeS") or "").lower(),
     }
 
 
 def fetch_live_flights() -> tuple[list, list]:
     icao = CFG["airport_icao"]
     url = (f"https://aerodatabox.p.rapidapi.com/flights/airports/icao/{icao}"
-           "?offsetMinutes=-120&durationMinutes=720&withLeg=false&direction=Both"
+           f"?offsetMinutes=-{timetable.WINDOW_BACK}&durationMinutes={timetable.WINDOW_LENGTH}"
+           "&withLeg=false&direction=Both"
            "&withCancelled=true&withCodeshared=false&withCargo=true"
            "&withPrivate=false&withLocation=false")
     data = fetch_json(url, {"X-RapidAPI-Key": CFG["aerodatabox_key"],
@@ -125,8 +140,12 @@ def fetch_live_flights() -> tuple[list, list]:
             [normalise(f, "dep") for f in data.get("departures", [])])
 
 
-def status_text(fl: dict, kind: str) -> tuple[str, str]:
+def status_text(fl: dict, kind: str, now: datetime | None = None) -> tuple[str, str]:
     """Board wording + colour class for a flight."""
+    now = now or datetime.now(LONDON)
+    seen = fl.get("live") or {}
+    if live.is_done(fl):
+        return f"{seen['phase'].upper()} {seen['at'].astimezone(LONDON):%H:%M}", "done"
     s = fl["status"].lower()
     sched, rev = fl["sched"], fl["revised"]
     hhmm = rev.strftime("%H:%M") if rev else ""
@@ -135,20 +154,29 @@ def status_text(fl: dict, kind: str) -> tuple[str, str]:
         return "CANCELLED", "bad"
     if s == "diverted":
         return "DIVERTED", "bad"
-    if kind == "arr":
-        if s == "arrived":
-            return f"LANDED {hhmm}".strip(), "done"
-        if s == "approaching":
+    if kind == "arr" and s == "arrived":
+        return f"LANDED {hhmm}".strip(), "done"
+    if kind == "dep" and s == "departed":
+        return f"DEPARTED {hhmm}".strip(), "done"
+
+    fetched = fl.get("fetched")  # not set on demo flights
+    overdue = bool(fetched and sched and now > (rev or sched) + timedelta(minutes=10))
+    if seen and now - seen["seen"] <= timedelta(minutes=live.LIVE_MINUTES):
+        if seen["phase"] in ("inbound", "approaching", "taxiing"):
+            return seen["phase"].upper(), "live"
+        if overdue:  # still at the gate
+            return "DELAYED", "warn"
+    if not fetched or now - fetched <= timedelta(minutes=20):  # these go out of date quickly
+        if kind == "arr" and s == "approaching":
             return "APPROACHING", "live"
-    else:
-        if s == "departed":
-            return f"DEPARTED {hhmm}".strip(), "done"
-        if s == "boarding":
+        if kind == "dep" and s == "boarding":
             return "BOARDING", "live"
-        if s == "gateclosed":
+        if kind == "dep" and s == "gateclosed":
             return "GATE CLOSED", "live"
-        if s == "checkin":
+        if kind == "dep" and s == "checkin":
             return "CHECK-IN", ""
+    if overdue:
+        return "NO UPDATE", ""  # should have happened by now, but nobody has told us
     if late:
         return f"EXP {hhmm}", "warn"
     if s == "delayed":
@@ -169,12 +197,16 @@ def build_board(arrivals: list, departures: list) -> dict:
         for fl in flights:
             if not fl["sched"]:
                 continue
-            text, cls = status_text(fl, kind)
+            text, cls = status_text(fl, kind, now)
             effective = fl["revised"] or fl["sched"]
+            if live.is_done(fl):
+                effective = fl["live"]["at"]
             if cls == "done" and effective < now - timedelta(minutes=keep_mins):
                 continue  # landed/departed a while ago - drop it
-            if cls != "done" and effective < now - timedelta(hours=2):
-                continue  # stale record that never got updated
+            if text == "NO UPDATE" and effective < now - timedelta(hours=1):
+                continue  # never got updated - most likely long gone
+            if cls not in ("done", "live") and effective < now - timedelta(hours=4):
+                continue
             rare = is_rare(fl["aircraft"])
             rows.append({
                 "time": fl["sched"].strftime("%H:%M"),
@@ -315,7 +347,12 @@ def run_tool(name: str, args: dict) -> dict:
                              "airline": fl["airline"], ("from" if kind == "arr" else "to"): fl["place"],
                              "aircraft": fl["aircraft"] or "unknown", "status": text})
             out[label] = rows[:60]
-        out["note"] = "Covers about 2 hours ago to 10 hours ahead." + (" DEMO DATA." if DEMO else "")
+        with LOCK:
+            updated = STATE["flights_at"]
+        out["note"] = ("DEMO DATA." if DEMO else
+                       f"Timetable, delays and cancellations as of {updated}, covering up to 11 hours after that. "
+                       "Landings and departures are live. NO UPDATE means the flight should have happened "
+                       "by now but hasn't been seen.")
         return out
     return {"error": f"unknown tool {name}"}
 
@@ -347,21 +384,27 @@ def settings_payload() -> dict:
     credit = assistant.read_credit()
     with LOCK:
         flights_error, weather_error = STATE["flights_error"], STATE["weather_error"]
-        updated = STATE["flights_at"]
+        updated, live_at = STATE["flights_at"], STATE["live_at"]
+        live_error, live_source = STATE["live_error"], STATE["live_source"]
+        used = TABLE.units_used(datetime.now(LONDON))
     return {
         "settings": {
             "rows": CFG["rows"], "page_seconds": CFG["page_seconds"], "display_app": CFG["display_app"],
             "rare_types": CFG["rare_types"], "speak_answers": CFG["speak_answers"],
             "whisper_model": CFG["whisper_model"], "web_search": CFG["web_search"],
             "low_credit_usd": CFG["low_credit_usd"],
-            "flights_refresh_minutes": round(CFG["flights_refresh_seconds"] / 60, 1),
+            "live_aircraft": CFG["live_aircraft"],
             "aerodatabox_key": mask(CFG["aerodatabox_key"]),
             "anthropic_key": mask(CFG["anthropic_key"]),
         },
         "whisper_models": WHISPER_MODELS,
         "status": {
             "flights": "Demo data (no flight key)" if DEMO else
-                       (f"Live - problem: {flights_error[:120]}" if flights_error else f"Live - updated {updated or 'soon'}"),
+                       (f"Live - problem: {flights_error[:120]}" if flights_error else f"Timetable from {updated or 'soon'}"),
+            "aircraft": "Off" if DEMO or not CFG["live_aircraft"] else
+                        ("Problem: can't reach the aircraft feeds" if live_error else
+                         f"Live from {live_source} - {live_at}" if live_at else "Starting"),
+            "allowance": f"{used} of {CFG['monthly_units']} units used in the last {timetable.ALLOWANCE_DAYS} days",
             "weather": "Problem: can't reach aviationweather.gov" if weather_error else "Live",
             "voice": "On" if ASK_ENABLED else "Off (no Claude key)",
             "credit_usd": credit["balance_usd"], "spent_usd": credit["spent_usd"],
@@ -388,8 +431,6 @@ def apply_settings(body: dict) -> dict:
         new["rows"] = _num(body["rows"], 3, 12, "Rows", int)
     if "page_seconds" in body:
         new["page_seconds"] = _num(body["page_seconds"], 5, 120, "Seconds per page", int)
-    if "flights_refresh_minutes" in body:
-        new["flights_refresh_seconds"] = int(_num(body["flights_refresh_minutes"], 1, 60, "Flight refresh") * 60)
     if "low_credit_usd" in body:
         new["low_credit_usd"] = _num(body["low_credit_usd"], 0, 100, "Low credit warning")
     if "rare_types" in body:
@@ -397,7 +438,7 @@ def apply_settings(body: dict) -> dict:
         if isinstance(items, str):
             items = items.replace(",", "\n").splitlines()
         new["rare_types"] = [t.strip() for t in items if t.strip()][:40]
-    for flag in ("speak_answers", "web_search"):
+    for flag in ("speak_answers", "web_search", "live_aircraft"):
         if flag in body:
             new[flag] = bool(body[flag])
     if "display_app" in body:
@@ -419,7 +460,7 @@ def apply_settings(body: dict) -> dict:
     CFG.update(new)
     DEMO = not str(CFG["aerodatabox_key"]).strip()
     ASK_ENABLED = bool(str(CFG["anthropic_key"]).strip())
-    if "aerodatabox_key" in new or "flights_refresh_seconds" in new:
+    if "aerodatabox_key" in new:
         REFRESH_NOW.set()
 
     path = HERE / "config.json"
@@ -442,27 +483,81 @@ def restart_soon():
 # --------------------------------------------------------------------------- server
 
 STATE = {"arr": [], "dep": [], "weather": None, "flights_error": None, "weather_error": None,
-         "flights_at": None}
+         "flights_at": None, "live_at": None, "live_error": None, "live_source": None}
 LOCK = threading.Lock()
+TABLE = timetable.Timetable(HERE / "flights.json", CFG["flight_fetch_times"], CFG["monthly_units"])
+
+
+def show_timetable():
+    """Put the stored flights on the board. Call with LOCK held."""
+    at = TABLE.last_ok
+    STATE.update(arr=TABLE.arr, dep=TABLE.dep,
+                 flights_at=at.astimezone(LONDON).strftime("%H:%M") if at else None)
+
+
+def update_timetable(now: datetime):
+    """One AeroDataBox call, if the allowance has room for it."""
+    with LOCK:
+        if not TABLE.can_afford(now):
+            STATE["flights_error"] = "This month's free flight allowance is used up"
+            return
+        TABLE.start_call(now)
+    try:
+        arr, dep = fetch_live_flights()
+    except Exception as e:  # keep showing the stored flights
+        # calls that never arrived, or were turned away, aren't charged
+        refund = e.code < 500 if isinstance(e, urllib.error.HTTPError) else isinstance(e, urllib.error.URLError)
+        with LOCK:
+            TABLE.failed(now, refund)
+            STATE["flights_error"] = str(e)
+        print("flights:", e)
+        return
+    with LOCK:
+        TABLE.succeeded(arr, dep, now)
+        STATE["flights_error"] = None
+        show_timetable()
+
+
+def update_live(routes: live.Routes):
+    source, aircraft = live.fetch_aircraft(fetch_json, CFG["airport_lat"], CFG["airport_lon"])
+    now = datetime.now(LONDON)
+    with LOCK:
+        aircraft = live.candidates(aircraft, TABLE.arr, TABLE.dep)
+    routes.lookup([a["callsign"] for a in aircraft], fetch_json, now)
+    with LOCK:
+        if live.apply(aircraft, TABLE.arr, TABLE.dep, routes, CFG["airport_icao"], now):
+            TABLE.save()
+        STATE.update(live_at=now.strftime("%H:%M"), live_error=None, live_source=source)
+
+
+def live_updater():
+    routes = live.Routes(HERE / "routes.json")
+    failures = 0
+    while True:
+        if not DEMO and CFG["live_aircraft"]:
+            try:
+                update_live(routes)
+                failures = 0
+            except Exception as e:
+                failures += 1
+                STATE["live_error"] = str(e)
+                print("aircraft:", e)
+        # ease off when the feeds are struggling
+        time.sleep(max(15, CFG["live_refresh_seconds"]) * min(5, 1 + failures))
 
 
 def updater():
-    next_flights = next_weather = 0.0
+    next_weather = 0.0
     while True:
         now = time.time()
-        if REFRESH_NOW.is_set():
+        forced = REFRESH_NOW.is_set()
+        if forced:
             REFRESH_NOW.clear()
-            next_flights = next_weather = 0.0
-        if now >= next_flights and not DEMO:
-            try:
-                arr, dep = fetch_live_flights()
-                with LOCK:
-                    STATE.update(arr=arr, dep=dep, flights_error=None,
-                                 flights_at=datetime.now(LONDON).strftime("%H:%M"))
-            except Exception as e:  # keep showing the last good data
-                STATE["flights_error"] = str(e)
-                print("flights:", e)
-            next_flights = now + CFG["flights_refresh_seconds"]
+            next_weather = 0.0
+        if not DEMO:
+            local = datetime.now(LONDON)
+            if forced or TABLE.due(local):
+                update_timetable(local)
         if now >= next_weather:
             try:
                 wx = fetch_weather()
@@ -485,6 +580,7 @@ def board_payload() -> dict:
         "airport": "MANCHESTER", "icao": CFG["airport_icao"], "demo": DEMO, "rows": CFG["rows"],
         "weather": wx, **build_board(arr, dep),
         "updated": datetime.now(LONDON).strftime("%H:%M") if DEMO else STATE["flights_at"],
+        "live_updated": None if DEMO or STATE["live_error"] or not CFG["live_aircraft"] else STATE["live_at"],
         "error": STATE["flights_error"],
         "page_seconds": CFG["page_seconds"], "ask_enabled": ASK_ENABLED, "speak_answers": CFG["speak_answers"],
         "credit_usd": assistant.read_credit()["balance_usd"] if ASK_ENABLED else None,
@@ -563,7 +659,10 @@ def main():
         c = assistant.set_credit(float(sys.argv[2]))
         print(f"Credit set to ${c['balance_usd']:.2f}")
         return
+    with LOCK:
+        show_timetable()
     threading.Thread(target=updater, daemon=True).start()
+    threading.Thread(target=live_updater, daemon=True).start()
     port = CFG["port"]
     print(f"Board running on http://localhost:{port}  ({'DEMO data' if DEMO else 'live data'})")
     ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()

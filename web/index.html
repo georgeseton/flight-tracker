@@ -201,7 +201,8 @@
 
   function renderFooter(offline) {
     const upd = $("upd");
-    upd.textContent = offline ? "OFFLINE - retrying" : (data && data.updated ? "Updated " + data.updated : "");
+    upd.textContent = offline ? "OFFLINE - retrying" : (data && data.updated ?
+      (data.live_updated ? `Live ${data.live_updated} · ` : "") + "Timetable " + data.updated : "");
     if (data && data.demo) upd.append(Object.assign(document.createElement("span"), {className: "tag", textContent: "DEMO DATA"}));
   }
 
