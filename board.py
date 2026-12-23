@@ -177,7 +177,7 @@ def status_text(fl: dict, kind: str, now: datetime | None = None) -> tuple[str, 
         if kind == "dep" and s == "checkin":
             return "CHECK-IN", ""
     if overdue:
-        return "NO UPDATE", ""  # should have happened by now, but nobody has told us
+        return f"DUE {(rev or sched):%H:%M}", ""  # should have happened by now, but nobody has told us
     if late:
         return f"EXP {hhmm}", "warn"
     if s == "delayed":
@@ -204,7 +204,7 @@ def build_board(arrivals: list, departures: list) -> dict:
                 effective = fl["live"]["at"]
             if cls == "done" and effective < now - timedelta(minutes=keep_mins):
                 continue  # landed/departed a while ago - drop it
-            if text == "NO UPDATE" and effective < now - timedelta(hours=1):
+            if text.startswith("DUE") and effective < now - timedelta(minutes=30):
                 continue  # never got updated - most likely long gone
             if cls not in ("done", "live") and effective < now - timedelta(hours=4):
                 continue
@@ -352,7 +352,7 @@ def run_tool(name: str, args: dict) -> dict:
             updated = STATE["flights_at"]
         out["note"] = ("DEMO DATA." if DEMO else
                        f"Timetable, delays and cancellations as of {updated}, covering up to 11 hours after that. "
-                       "Landings and departures are live. NO UPDATE means the flight should have happened "
+                       "Landings and departures are live. DUE means the flight should have happened "
                        "by now but hasn't been seen.")
         return out
     return {"error": f"unknown tool {name}"}
@@ -488,6 +488,7 @@ def restart_soon():
 STATE = {"arr": [], "dep": [], "weather": None, "flights_error": None, "weather_error": None,
          "flights_at": None, "live_at": None, "live_error": None, "live_source": None}
 LOCK = threading.Lock()
+STUCK_FLIGHTS = 3  # this many unaccounted for is worth an early timetable call
 TABLE = timetable.Timetable(HERE / "flights.json", CFG["flight_fetch_times"], CFG["monthly_units"])
 
 
@@ -498,13 +499,25 @@ def show_timetable():
                  flights_at=at.astimezone(LONDON).strftime("%H:%M") if at else None)
 
 
-def update_timetable(now: datetime):
+def stuck_flights(now: datetime) -> int:
+    """Flights that should have happened, which a new timetable might tell us about."""
+    count = 0
+    for kind, flights in (("arr", TABLE.arr), ("dep", TABLE.dep)):
+        for fl in flights:
+            due = fl["revised"] or fl["sched"]
+            if (now - timedelta(hours=1) < due and fl["fetched"] < due + timedelta(minutes=10)
+                    and status_text(fl, kind, now)[0].startswith("DUE")):
+                count += 1
+    return count
+
+
+def update_timetable(now: datetime, early: bool = False):
     """One AeroDataBox call, if the allowance has room for it."""
     with LOCK:
         if not TABLE.can_afford(now):
             STATE["flights_error"] = "This month's free flight allowance is used up"
             return
-        TABLE.start_call(now)
+        TABLE.start_call(now, early)
     try:
         arr, dep = fetch_live_flights()
     except Exception as e:  # keep showing the stored flights
@@ -559,8 +572,12 @@ def updater():
             next_weather = 0.0
         if not DEMO:
             local = datetime.now(LONDON)
+            with LOCK:
+                early = TABLE.can_call_early(local) and stuck_flights(local) >= STUCK_FLIGHTS
             if forced or TABLE.due(local):
                 update_timetable(local)
+            elif early:
+                update_timetable(local, early=True)
         if now >= next_weather:
             try:
                 wx = fetch_weather()
