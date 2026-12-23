@@ -107,7 +107,7 @@ and the screen swaps over within a few seconds. Switch back the same way.
 
 ## Tweaks
 
-- `rows`: how many flights show per page.
+- `rows`: how many flights show per page (3 to 15). The text shrinks to fit above about 10.
 - `rare_types`: any aircraft model containing one of these words is starred and
   gets the banner.
 - `page_seconds`: how long each page shows before flipping.

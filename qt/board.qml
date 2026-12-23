@@ -334,6 +334,7 @@ Window {
                     readonly property bool isRare: !!f && !!f.rare
                     readonly property real pad: 15 * u
                     readonly property real w: width - 2 * pad
+                    readonly property real textSize: Math.max(1, Math.min(33 * u, height * 0.83))
 
                     width: rows.width
                     height: (rows.height - (win.rowCount - 1) * rows.spacing) / win.rowCount
@@ -371,7 +372,7 @@ Window {
                         height: rowRect.height
                         text: rowRect.f ? rowRect.f.time : ""
                         color: rowRect.done ? win.cGrey : win.cWhite
-                        font.pixelSize: 33 * u
+                        font.pixelSize: rowRect.textSize
                     }
                     BoardText {
                         x: rowRect.pad + 0.13 * rowRect.w
@@ -379,7 +380,7 @@ Window {
                         height: rowRect.height
                         text: rowRect.f ? (rowRect.isRare ? "★" : "") + rowRect.f.flight : ""
                         color: rowRect.done ? win.cGrey : (rowRect.isRare ? win.cRare : win.cAmber)
-                        font.pixelSize: 33 * u
+                        font.pixelSize: rowRect.textSize
                     }
                     BoardText {
                         x: rowRect.pad + 0.30 * rowRect.w
@@ -387,7 +388,7 @@ Window {
                         height: rowRect.height
                         text: rowRect.f ? rowRect.f.place.toUpperCase() : ""
                         color: rowRect.done ? win.cGrey : (rowRect.isRare ? win.cRare : win.cAmber)
-                        font.pixelSize: 33 * u
+                        font.pixelSize: rowRect.textSize
                     }
                     BoardText {
                         x: rowRect.pad + 0.72 * rowRect.w
@@ -395,7 +396,7 @@ Window {
                         height: rowRect.height
                         text: rowRect.f ? rowRect.f.status : ""
                         color: win.statusColour(rowRect.f)
-                        font.pixelSize: 33 * u
+                        font.pixelSize: rowRect.textSize
                     }
                 }
             }

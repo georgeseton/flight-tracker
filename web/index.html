@@ -39,8 +39,12 @@
   .dots i.on { background: var(--amber); }
   .grid { display: grid; grid-template-columns: 13% 17% 1fr 28%; align-items: center; column-gap: 1.2vw; }
   .cols { font-size: 2.2vh; color: var(--dim); letter-spacing: .2em; padding: 0 1.2vw .8vh; }
-  #rows { flex: 1; display: flex; flex-direction: column; gap: .6vh; perspective: 800px; }
-  .row { flex: 1; font-size: 4.6vh; font-weight: bold; background: var(--row); padding: 0 1.2vw;
+  #rows { flex: 1; min-height: 0; container-type: size; display: flex; flex-direction: column; gap: .6vh;
+    perspective: 800px; }
+  /* text shrinks once there are too many rows to fit it at full size */
+  .row { flex: 1; min-height: 0; line-height: 1.17; font-weight: bold;
+    font-size: min(4.6vh, calc((100cqh - (var(--n) - 1) * .6vh) / var(--n) / 1.2));
+    background: var(--row); padding: 0 1.2vw;
     border-radius: .6vh; transform-origin: top; animation: flip .45s ease-out both; }
   .row:nth-child(even) { background: var(--row2); }
   .row span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -152,6 +156,7 @@
     const rows = $("rows");
     rows.innerHTML = "";
     if (!data) return;
+    rows.style.setProperty("--n", data.rows);
     const list = arr ? data.arrivals : data.departures;
     for (let i = 0; i < data.rows; i++) {
       const f = list[i];
@@ -216,7 +221,7 @@
         pageSeconds = data.page_seconds;
         if (!asking) restartPageTimer();
       }
-      if (!$("rows").children.length) renderBoard();
+      if ($("rows").children.length !== data.rows) renderBoard();
     } catch (e) {
       renderFooter(true);
     }

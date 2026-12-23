@@ -1,10 +1,14 @@
 """Run with: python3 -m unittest discover tests"""
 import sys
 import tempfile
+import threading
 import unittest
 import urllib.error
+import urllib.request
 from datetime import datetime, timedelta
+from http.server import ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import board
@@ -201,6 +205,28 @@ class Routes(unittest.TestCase):
                 r.lookup(["RYR120R", "ZZZ1"], fetch, NOW)
                 self.assertEqual((r.get("RYR120R"), r.get("ZZZ1")), (["EIKN", "EGCC"], []))
         self.assertEqual(len(asked), 2)
+
+
+
+class Pages(unittest.TestCase):
+    def test_row_limits(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(board, "HERE", Path(d)), \
+                mock.patch.dict(board.CFG):
+            board.apply_settings({"rows": "15"})
+            self.assertEqual(board.CFG["rows"], 15)
+            with self.assertRaises(ValueError):
+                board.apply_settings({"rows": "16"})
+
+    def test_browsers_check_for_new_pages(self):
+        server = ThreadingHTTPServer(("127.0.0.1", 0), board.Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            for path, expected in (("/", "no-cache"), ("/settings", "no-cache"), ("/api/board", "no-store")):
+                with urllib.request.urlopen(f"http://127.0.0.1:{server.server_port}{path}") as r:
+                    self.assertEqual(r.headers.get_all("Cache-Control"), [expected])
+        finally:
+            server.shutdown()
+            server.server_close()
 
 
 if __name__ == "__main__":
