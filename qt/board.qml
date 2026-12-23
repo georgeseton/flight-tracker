@@ -408,7 +408,7 @@ Window {
                         x: rowRect.pad + 0.27 * rowRect.w
                         width: 0.27 * rowRect.w
                         height: rowRect.height
-                        text: rowRect.f ? rowRect.f.place.replace(/ Island$/, "").toUpperCase() : ""
+                        text: rowRect.f ? rowRect.f.place.replace(/ Island$|-am-Main$/, "").toUpperCase() : ""
                         color: rowRect.done ? win.cGrey : (rowRect.isRare ? win.cRare : win.cAmber)
                         font.pixelSize: rowRect.textSize
                     }
@@ -424,7 +424,7 @@ Window {
                         }
                         BoardText {
                             width: parent.width
-                            text: rowRect.f && rowRect.f.plane ? rowRect.f.plane : ""
+                            text: rowRect.f ? [rowRect.f.plane, rowRect.f.where].filter(Boolean).join(" · ") : ""
                             color: win.cGrey
                             font.pixelSize: Math.max(1, rowRect.textSize * 0.5)
                         }

@@ -159,7 +159,7 @@
     return data ? Math.max(1, Math.min(data.pages, Math.ceil(flightsOn(kind).length / data.rows))) : 1;
   }
 
-  const shortPlace = p => p.replace(/ Island$/, "").toUpperCase();   // "Tenerife Island"
+  const shortPlace = p => p.replace(/ Island$|-am-Main$/, "").toUpperCase();   // "Tenerife Island"
 
   function renderDots() {
     $("dots").innerHTML = "";
@@ -191,7 +191,7 @@
       if (!f) { row.className = "row grid empty"; rows.appendChild(row); continue; }
       row.className = "row grid" + (f.cls === "done" ? " done" : "") + (f.rare ? " rare" : "");
       const plane = span("plane");
-      plane.append(span("", f.airline), span("", f.plane));
+      plane.append(span("", f.airline), span("", [f.plane, f.where].filter(Boolean).join(" · ")));
       row.append(span("time", f.time), span("flight", (f.rare ? "★" : "") + f.flight),
                  span("place", shortPlace(f.place)), plane, span("st " + f.cls, f.status));
       rows.appendChild(row);

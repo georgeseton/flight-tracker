@@ -29,6 +29,7 @@ from zoneinfo import ZoneInfo
 
 import assistant
 import live
+import myairports
 import planes
 import timetable
 
@@ -38,7 +39,9 @@ LONDON = ZoneInfo("Europe/London")
 
 DEFAULT_CONFIG = {
     "aerodatabox_key": "",           # RapidAPI key - leave blank for demo mode
+    "myairports_key": "",            # optional, free: fresher delays, gates and belts
     "airport_icao": "EGCC",
+    "airport_iata": "MAN",
     "airport_lat": 53.3537,
     "airport_lon": -2.2750,
     "monthly_units": 400,            # AeroDataBox allowance; the board stops short of it
@@ -76,6 +79,7 @@ def load_config() -> dict:
 CFG = load_config()
 DEMO = not str(CFG["aerodatabox_key"]).strip()
 ASK_ENABLED = bool(str(CFG["anthropic_key"]).strip())
+CHECK_NOW = threading.Event()    # the same for MyAirports
 REFRESH_NOW = threading.Event()  # set by the settings page to fetch flights straight away
 
 
@@ -191,6 +195,12 @@ def is_rare(model: str) -> bool:
     return bool(m) and any(t.lower() in m for t in CFG["rare_types"])
 
 
+def where(fl: dict, cls: str) -> str:
+    if fl.get("belt"):
+        return f"Belt {fl['belt']}"
+    return f"Gate {fl['gate']}" if fl.get("gate") and cls != "done" else ""
+
+
 def build_board(arrivals: list, departures: list) -> dict:
     now = datetime.now(LONDON)
     out = {"rare": []}
@@ -218,6 +228,7 @@ def build_board(arrivals: list, departures: list) -> dict:
                 "airline": fl["airline"],
                 "aircraft": model,
                 "plane": planes.short(model),
+                "where": where(fl, cls),
                 "status": text,
                 "cls": cls,
                 "rare": rare,
@@ -346,10 +357,11 @@ def run_tool(name: str, args: dict) -> dict:
             for fl in sorted((f for f in current_flights(kind) if f["sched"]), key=lambda f: f["sched"]):
                 if want and want not in planes.model(fl).lower():
                     continue
-                text, _ = status_text(fl, kind)
+                text, cls = status_text(fl, kind)
                 rows.append({"scheduled": fl["sched"].strftime("%a %H:%M"), "flight": fl["flight"],
                              "airline": fl["airline"], ("from" if kind == "arr" else "to"): fl["place"],
-                             "aircraft": planes.model(fl) or "unknown", "status": text})
+                             "aircraft": planes.model(fl) or "unknown", "status": text,
+                             "gate_or_belt": where(fl, cls) or "unknown"})
             out[label] = rows[:60]
         with LOCK:
             updated = STATE["flights_at"]
@@ -399,6 +411,7 @@ def settings_payload() -> dict:
             "low_credit_usd": CFG["low_credit_usd"],
             "live_aircraft": CFG["live_aircraft"],
             "aerodatabox_key": mask(CFG["aerodatabox_key"]),
+            "myairports_key": mask(CFG["myairports_key"]),
             "anthropic_key": mask(CFG["anthropic_key"]),
         },
         "whisper_models": WHISPER_MODELS,
@@ -409,6 +422,9 @@ def settings_payload() -> dict:
                         ("Problem: can't reach the aircraft feeds" if live_error else
                          f"Live from {live_source} - {live_at}" if live_at else "Starting"),
             "allowance": f"{used} of {CFG['monthly_units']} units used in the last {timetable.ALLOWANCE_DAYS} days",
+            "updates": "Not used (no MyAirports key)" if DEMO or not CFG["myairports_key"] else
+                       (f"Problem: {STATE['check_error'][:120]}" if STATE["check_error"] else
+                        f"Live - checked {STATE['checked_at'] or 'soon'}"),
             "weather": "Problem: can't reach aviationweather.gov" if weather_error else "Live",
             "voice": "On" if ASK_ENABLED else "Off (no Claude key)",
             "credit_usd": credit["balance_usd"], "spent_usd": credit["spent_usd"],
@@ -455,7 +471,7 @@ def apply_settings(body: dict) -> dict:
         if body["whisper_model"] not in WHISPER_MODELS:
             raise ValueError("Unknown speech model")
         new["whisper_model"] = body["whisper_model"]
-    for key in ("aerodatabox_key", "anthropic_key"):
+    for key in ("aerodatabox_key", "myairports_key", "anthropic_key"):
         # keys are only sent when he types a new one; "-" clears it
         val = str(body.get(key) or "").strip()
         if val:
@@ -468,6 +484,8 @@ def apply_settings(body: dict) -> dict:
     ASK_ENABLED = bool(str(CFG["anthropic_key"]).strip())
     if "aerodatabox_key" in new:
         REFRESH_NOW.set()
+    if "myairports_key" in new:
+        CHECK_NOW.set()
 
     path = HERE / "config.json"
     saved = json.loads(path.read_text()) if path.exists() else {}
@@ -489,7 +507,8 @@ def restart_soon():
 # --------------------------------------------------------------------------- server
 
 STATE = {"arr": [], "dep": [], "weather": None, "flights_error": None, "weather_error": None,
-         "flights_at": None, "live_at": None, "live_error": None, "live_source": None}
+         "flights_at": None, "live_at": None, "live_error": None, "live_source": None,
+         "checked_at": None, "check_error": None}
 LOCK = threading.Lock()
 STUCK_FLIGHTS = 3  # this many unaccounted for is worth an early timetable call
 TABLE = timetable.Timetable(HERE / "flights.json", CFG["flight_fetch_times"], CFG["monthly_units"])
@@ -508,7 +527,7 @@ def stuck_flights(now: datetime) -> int:
     for kind, flights in (("arr", TABLE.arr), ("dep", TABLE.dep)):
         for fl in flights:
             due = fl["revised"] or fl["sched"]
-            if (now - timedelta(hours=1) < due and fl["fetched"] < due + timedelta(minutes=10)
+            if (now - timedelta(hours=1) < due and max(fl["fetched"], fl.get("checked") or fl["fetched"]) < due + timedelta(minutes=10)
                     and status_text(fl, kind, now)[0].startswith("DUE")):
                 count += 1
     return count
@@ -535,6 +554,34 @@ def update_timetable(now: datetime, early: bool = False):
         TABLE.succeeded(arr, dep, now)
         STATE["flights_error"] = None
         show_timetable()
+
+
+def check_myairports(checker: myairports.Checker):
+    def get(path):
+        checker.note_call(datetime.now(LONDON))
+        return fetch_json(myairports.URL.format(iata=CFG["airport_iata"], path=path),
+                          {"x-api-key": CFG["myairports_key"], "Accept": "application/json"})
+
+    for kind in ("arr", "dep"):
+        flights, at = myairports.fetch(kind, get, parse_time, LONDON)
+        with LOCK:
+            myairports.apply(kind, flights, at, TABLE.arr if kind == "arr" else TABLE.dep, parse_time)
+            TABLE.save()
+    STATE.update(checked_at=at.strftime("%H:%M"), check_error=None)
+
+
+def myairports_updater():
+    checker = myairports.Checker(HERE / "myairports.json")
+    while True:
+        forced = CHECK_NOW.is_set()
+        CHECK_NOW.clear()
+        if not DEMO and CFG["myairports_key"] and TABLE.last_ok and (forced or checker.due(datetime.now(LONDON))):
+            try:
+                check_myairports(checker)
+            except Exception as e:  # the board carries on without it
+                STATE["check_error"] = str(e)
+                print("myairports:", e)
+        time.sleep(5)
 
 
 def update_live(routes: live.Routes):
@@ -694,6 +741,7 @@ def main():
         show_timetable()
     threading.Thread(target=updater, daemon=True).start()
     threading.Thread(target=live_updater, daemon=True).start()
+    threading.Thread(target=myairports_updater, daemon=True).start()
     port = CFG["port"]
     print(f"Board running on http://localhost:{port}  ({'DEMO data' if DEMO else 'live data'})")
     ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()

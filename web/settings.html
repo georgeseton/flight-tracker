@@ -133,6 +133,14 @@
       <input type="password" id="aerodatabox_key" class="hidden" placeholder="Paste new key" autocomplete="off">
     </div>
     <div class="field">
+      <label>Updates key (MyAirports, optional)</label>
+      <div class="row"><span class="key-current" id="myairports_key_cur"></span>
+        <button class="secondary" data-change="myairports_key">Change</button></div>
+      <input type="password" id="myairports_key" class="hidden" placeholder="Paste new key" autocomplete="off">
+      <p class="help">Free from <a href="https://myairports.online/developers">myairports.online</a>. Adds gates and
+        baggage belts, and fresher delays about every 50 minutes. Enter - to remove it.</p>
+    </div>
+    <div class="field">
       <label>Claude key (Anthropic)</label>
       <div class="row"><span class="key-current" id="anthropic_key_cur"></span>
         <button class="secondary" data-change="anthropic_key">Change</button></div>
@@ -176,7 +184,7 @@
       else if (f === "rare_types") el.value = s[f].join("\n");
       else el.value = s[f];
     }
-    for (const k of ["aerodatabox_key", "anthropic_key"]) {
+    for (const k of ["aerodatabox_key", "myairports_key", "anthropic_key"]) {
       $(k + "_cur").textContent = s[k] || "not set";
       $(k).value = ""; $(k).classList.add("hidden");
     }
@@ -186,6 +194,7 @@
     const rows = [
       ["Flights", st.flights, cls(st.flights)],
       ["Aircraft", st.aircraft, cls(st.aircraft)],
+      ["Delays and gates", st.updates, /problem/i.test(st.updates) ? "warn" : ""],
       ["Flight allowance", st.allowance, ""],
       ["Weather", st.weather, cls(st.weather)],
       ["Questions", st.voice, cls(st.voice)],
@@ -226,7 +235,7 @@
   $("save").addEventListener("click", async () => {
     const body = {};
     for (const f of FIELDS) body[f] = $(f).type === "checkbox" ? $(f).checked : $(f).value;
-    for (const k of ["aerodatabox_key", "anthropic_key"]) if ($(k).value.trim()) body[k] = $(k).value.trim();
+    for (const k of ["aerodatabox_key", "myairports_key", "anthropic_key"]) if ($(k).value.trim()) body[k] = $(k).value.trim();
     msg("Saving…");
     try { fill(await call("/api/settings", body)); msg("Saved ✓ - the board has updated", "ok"); }
     catch (e) { msg(e.message, "bad"); }
