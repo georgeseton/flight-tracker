@@ -37,6 +37,8 @@
   .dots i { display: inline-block; width: 1.4vh; height: 1.4vh; border-radius: 50%;
     background: var(--line); margin-left: .8vh; }
   .dots i.on { background: var(--amber); }
+  .dots i.first { margin-left: 2.4vh; }
+  h1 small { font-size: 3vh; letter-spacing: .1em; color: var(--dim); }
   .grid { display: grid; grid-template-columns: 13% 17% 1fr 28%; align-items: center; column-gap: 1.2vw; }
   .cols { font-size: 2.2vh; color: var(--dim); letter-spacing: .2em; padding: 0 1.2vw .8vh; }
   #rows { flex: 1; min-height: 0; container-type: size; display: flex; flex-direction: column; gap: .6vh;
@@ -107,7 +109,7 @@
     <div class="boardhead">
       <h1 id="title"></h1>
       <div class="right">
-        <div class="dots"><i id="dot-arr"></i><i id="dot-dep"></i></div>
+        <div class="dots" id="dots"></div>
         <button id="askBtn" class="ask-btn hidden">🎤 ASK</button>
       </div>
     </div>
@@ -133,7 +135,7 @@
   const $ = id => document.getElementById(id);
   const pad = n => String(n).padStart(2, "0");
 
-  let data = null, page = "arr", pageTimer = null;
+  let data = null, page = "arr", part = 0, pageTimer = null;  // part: 0 is the first page of arrivals or departures
 
   function tick() {
     const d = new Date();
@@ -147,17 +149,36 @@
     return s;
   }
 
+  const flightsOn = kind => (data && (kind === "arr" ? data.arrivals : data.departures)) || [];
+
+  // how many pages there are enough flights for
+  function pageCount(kind) {
+    return data ? Math.max(1, Math.min(data.pages, Math.ceil(flightsOn(kind).length / data.rows))) : 1;
+  }
+
+  function renderDots() {
+    $("dots").innerHTML = "";
+    for (const kind of ["arr", "dep"])
+      for (let i = 0; i < pageCount(kind); i++) {
+        const dot = document.createElement("i");
+        dot.className = (kind === page && i === part ? "on" : "") + (kind === "dep" && i === 0 ? " first" : "");
+        $("dots").append(dot);
+      }
+  }
+
   function renderBoard() {
+    const count = pageCount(page);
+    part = Math.min(part, count - 1);
     const arr = page === "arr";
     $("title").textContent = arr ? "✈ ARRIVALS" : "✈ DEPARTURES";
     $("placeHead").textContent = arr ? "FROM" : "TO";
-    $("dot-arr").className = arr ? "on" : "";
-    $("dot-dep").className = arr ? "" : "on";
+    if (count > 1) $("title").append(Object.assign(document.createElement("small"), {textContent: `${part + 1}/${count}`}));
+    renderDots();
     const rows = $("rows");
     rows.innerHTML = "";
     if (!data) return;
     rows.style.setProperty("--n", data.rows);
-    const list = arr ? data.arrivals : data.departures;
+    const list = flightsOn(page).slice(part * data.rows);
     for (let i = 0; i < data.rows; i++) {
       const f = list[i];
       const row = document.createElement("div");
@@ -228,7 +249,8 @@
   }
 
   function flipPage() {
-    page = page === "arr" ? "dep" : "arr";
+    if (part + 1 < pageCount(page)) part++;
+    else { page = page === "arr" ? "dep" : "arr"; part = 0; }
     renderBoard();
   }
 
@@ -237,7 +259,7 @@
     pageTimer = setInterval(flipPage, pageSeconds * 1000);
   }
 
-  // tap the screen to switch between arrivals and departures
+  // tap the screen for the next page
   document.addEventListener("click", () => { if (!asking) { flipPage(); restartPageTimer(); } });
 
   // ---------------------------------------------------------------- voice questions

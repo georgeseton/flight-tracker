@@ -217,6 +217,14 @@ class Pages(unittest.TestCase):
             with self.assertRaises(ValueError):
                 board.apply_settings({"rows": "16"})
 
+    def test_enough_flights_for_every_page(self):
+        soon = datetime.now(board.LONDON)
+        arr = [flight(f"FR {i}", "RYR", "EIDW", i, soon, fetched=soon) for i in range(1, 41)]
+        for pages, rows, expected in ((2, 12, 24), (1, 12, 12), (4, 15, 40)):
+            with mock.patch.dict(board.CFG, pages=pages, rows=rows):
+                self.assertEqual([f["flight"] for f in board.build_board(arr, [])["arrivals"]],
+                                 [f"FR {i}" for i in range(1, expected + 1)])
+
     def test_browsers_check_for_new_pages(self):
         server = ThreadingHTTPServer(("127.0.0.1", 0), board.Handler)
         threading.Thread(target=server.serve_forever, daemon=True).start()

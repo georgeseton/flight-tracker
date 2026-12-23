@@ -6,6 +6,7 @@
   "live_aircraft": true,
   "weather_refresh_seconds": 600,
   "rows": 8,
+  "pages": 2,
   "rare_types": [
     "A380",
     "747",

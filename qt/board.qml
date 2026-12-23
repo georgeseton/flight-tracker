@@ -33,9 +33,16 @@ Window {
 
     // state
     property string page: "arr"
+    property int part: 0   // 0 is the first page of arrivals or departures
     readonly property var board: backend.board
-    readonly property string listKey: page === "arr" ? "arrivals" : "departures"
-    readonly property var flights: board && board[listKey] ? board[listKey] : []
+    readonly property int shownPart: Math.min(part, pageCount(page) - 1)
+    readonly property var flights: flightsOn(page).slice(shownPart * rowCount, (shownPart + 1) * rowCount)
+    readonly property var dots: {
+        var out = []
+        for (var kind of ["arr", "dep"])
+            for (var i = 0; i < pageCount(kind); i++) out.push({ kind: kind, part: i })
+        return out
+    }
     readonly property int rowCount: board && board.rows ? board.rows : 8
     readonly property var weather: board ? board.weather : null
     readonly property var rare: board && board.rare ? board.rare : []
@@ -45,8 +52,21 @@ Window {
     signal flipped()
 
     function flipPage() {
-        page = page === "arr" ? "dep" : "arr"
+        if (shownPart + 1 < pageCount(page)) {
+            part = shownPart + 1
+        } else {
+            part = 0
+            page = page === "arr" ? "dep" : "arr"
+        }
         flipped()
+    }
+    function flightsOn(kind) {
+        return (board && board[kind === "arr" ? "arrivals" : "departures"]) || []
+    }
+    // how many pages there are enough flights for
+    function pageCount(kind) {
+        var most = board && board.pages ? board.pages : 1
+        return Math.max(1, Math.min(most, Math.ceil(flightsOn(kind).length / rowCount)))
     }
     function pad3(n) { return ("00" + n).slice(-3) }
     function windText(w) {
@@ -96,7 +116,7 @@ Window {
         elide: Text.ElideRight
     }
 
-    // tap anywhere on the board to switch between arrivals and departures
+    // tap anywhere on the board for the next page
     MouseArea {
         anchors.fill: parent
         onClicked: {
@@ -222,6 +242,7 @@ Window {
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
                 text: "✈  " + (win.page === "arr" ? "ARRIVALS" : "DEPARTURES")
+                      + (win.pageCount(win.page) > 1 ? " " + (win.shownPart + 1) + "/" + win.pageCount(win.page) : "")
                 color: win.cAmber
                 font.pixelSize: 39 * u
                 font.letterSpacing: 12 * u
@@ -236,13 +257,13 @@ Window {
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 7 * u
                     Repeater {
-                        model: ["arr", "dep"]
+                        model: win.dots
                         delegate: Rectangle {
-                            required property string modelData
+                            required property var modelData
                             width: 10 * u
                             height: width
                             radius: width / 2
-                            color: win.page === modelData ? win.cAmber : win.cLine
+                            color: win.page === modelData.kind && win.shownPart === modelData.part ? win.cAmber : win.cLine
                         }
                     }
                 }

@@ -46,6 +46,7 @@ DEFAULT_CONFIG = {
     "live_refresh_seconds": 60,
     "weather_refresh_seconds": 600,
     "rows": 8,
+    "pages": 2,                      # pages of arrivals, then the same of departures
     "page_seconds": 15,
     "display_app": "web",            # what the Pi's screen shows: "web" (browser) or "qt" (Qt app)              # how long arrivals/departures each show before flipping
     "rare_types": ["A380", "747", "A340", "An-124", "An-225", "C-17", "A400M", "Concorde"],
@@ -226,7 +227,7 @@ def build_board(arrivals: list, departures: list) -> dict:
         rows.sort(key=lambda r: r["_t"])
         for r in rows:
             del r["_t"]
-        out["arrivals" if kind == "arr" else "departures"] = rows[: CFG["rows"]]
+        out["arrivals" if kind == "arr" else "departures"] = rows[: CFG["rows"] * CFG["pages"]]
     out["rare"].sort(key=lambda r: r["_t"])
     for r in out["rare"]:
         del r["_t"]
@@ -389,7 +390,7 @@ def settings_payload() -> dict:
         used = TABLE.units_used(datetime.now(LONDON))
     return {
         "settings": {
-            "rows": CFG["rows"], "page_seconds": CFG["page_seconds"], "display_app": CFG["display_app"],
+            "rows": CFG["rows"], "pages": CFG["pages"], "page_seconds": CFG["page_seconds"], "display_app": CFG["display_app"],
             "rare_types": CFG["rare_types"], "speak_answers": CFG["speak_answers"],
             "whisper_model": CFG["whisper_model"], "web_search": CFG["web_search"],
             "low_credit_usd": CFG["low_credit_usd"],
@@ -429,6 +430,8 @@ def apply_settings(body: dict) -> dict:
     new = {}
     if "rows" in body:
         new["rows"] = _num(body["rows"], 3, 15, "Rows", int)
+    if "pages" in body:
+        new["pages"] = _num(body["pages"], 1, 4, "Pages", int)
     if "page_seconds" in body:
         new["page_seconds"] = _num(body["page_seconds"], 5, 120, "Seconds per page", int)
     if "low_credit_usd" in body:
@@ -577,7 +580,7 @@ def board_payload() -> dict:
         arr, dep = demo_flights("arr"), demo_flights("dep")
         wx = wx or DEMO_WEATHER
     return {
-        "airport": "MANCHESTER", "icao": CFG["airport_icao"], "demo": DEMO, "rows": CFG["rows"],
+        "airport": "MANCHESTER", "icao": CFG["airport_icao"], "demo": DEMO, "rows": CFG["rows"], "pages": CFG["pages"],
         "weather": wx, **build_board(arr, dep),
         "updated": datetime.now(LONDON).strftime("%H:%M") if DEMO else STATE["flights_at"],
         "live_updated": None if DEMO or STATE["live_error"] or not CFG["live_aircraft"] else STATE["live_at"],
