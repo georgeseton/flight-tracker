@@ -12,6 +12,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import board
+import ideas
 import live
 import planes
 import timetable
@@ -123,6 +124,28 @@ class Matching(unittest.TestCase):
         arr = [flight("LS 1", "EXS", "LPFR", 5, status="Canceled")]
         see([SEEN[2]], arr, [])
         self.assertEqual(board.status_text(arr[0], "arr", NOW)[0], "CANCELLED")
+
+
+class Ideas(unittest.TestCase):
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.path = Path(d.name) / "ideas.json"
+
+    def test_add_tick_and_remove(self):
+        ideas.change(self.path, {"add": "  A map  "})
+        ideas.change(self.path, {"add": "<b>Sounds</b>"})
+        ideas.change(self.path, {"id": 1, "done": True})
+        self.assertEqual([(i["id"], i["text"], i["done"]) for i in ideas.read(self.path)],
+                         [(1, "A map", True), (2, "<b>Sounds</b>", False)])
+        self.assertEqual([i["id"] for i in ideas.change(self.path, {"remove": 1})], [2])
+
+    def test_bad_requests_change_nothing(self):
+        before = ideas.change(self.path, {"add": "A map"})
+        for body in ({"add": " "}, {"add": "x" * 1001}, {"remove": 9}, {"id": 9, "done": True}, {}):
+            with self.assertRaises(ValueError):
+                ideas.change(self.path, body)
+        self.assertEqual(ideas.read(self.path), before)
 
 
 class Planes(unittest.TestCase):

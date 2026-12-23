@@ -91,6 +91,9 @@ speech model, web search, the AI credit balance, the API keys, and live aircraft
 and he can restart the board. Changes apply straight away and are saved to `config.json`.
 API keys only ever show their last 4 characters.
 
+**Future enhancements** at the bottom of the page is a shared list of ideas for the board. Anyone on
+the Wi-Fi can add one, tick it when it's done, or remove it. It's stored on the Pi in `ideas.json`.
+
 ## 6. The Qt app (alternative screen)
 
 `qt/` holds a native Qt version of the screen. It shows the same board, with the same

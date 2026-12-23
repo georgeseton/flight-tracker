@@ -28,6 +28,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import assistant
+import ideas
 import live
 import planes
 import timetable
@@ -622,6 +623,8 @@ class Handler(SimpleHTTPRequestHandler):
             self.path = "/settings.html"
         if self.path.startswith("/api/settings"):
             return self._json(settings_payload())
+        if self.path.startswith("/api/ideas"):
+            return self._json({"ideas": ideas.read(HERE / "ideas.json")})
         if self.path.startswith("/api/board"):
             body = json.dumps(board_payload()).encode()
             self.send_response(200)
@@ -654,6 +657,11 @@ class Handler(SimpleHTTPRequestHandler):
         if self.path.startswith("/api/settings"):
             try:
                 return self._json(apply_settings(json.loads(body or b"{}")))
+            except ValueError as e:
+                return self._json({"error": str(e)}, 400)
+        if self.path.startswith("/api/ideas"):
+            try:
+                return self._json({"ideas": ideas.change(HERE / "ideas.json", json.loads(body or b"{}"))})
             except ValueError as e:
                 return self._json({"error": str(e)}, 400)
         if self.path.startswith("/api/credit"):

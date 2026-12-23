@@ -1,6 +1,8 @@
 # Holds API keys and the credit balance - never commit
 config.json
 credit.json
+# The future enhancements list from the settings page
+ideas.json
 # Stored flights and routes - rebuilt by the board
 flights.json
 routes.json
