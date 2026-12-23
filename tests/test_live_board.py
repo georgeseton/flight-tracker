@@ -13,6 +13,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import board
 import live
+import myairports
 import planes
 import timetable
 
@@ -123,6 +124,75 @@ class Matching(unittest.TestCase):
         arr = [flight("LS 1", "EXS", "LPFR", 5, status="Canceled")]
         see([SEEN[2]], arr, [])
         self.assertEqual(board.status_text(arr[0], "arr", NOW)[0], "CANCELLED")
+
+
+class MyAirports(unittest.TestCase):
+    def update(self, kind, table, at=NOW, **f):
+        f = {"flightNumber": "EZY2010", "scheduled": table[0]["sched"].isoformat(), "status": "scheduled", **f}
+        return myairports.apply(kind, [f], at, table, board.parse_time)
+
+    def test_numbers(self):
+        for number, expected in (("EZY2010", ("U2", "2010")), ("U2 716", ("U2", "716")), ("FR035", ("FR", "35")),
+                                 ("Z0 893", ("Z0", "893")), ("TOM2355", ("BY", "2355")), ("", ("", "")), (None, ("", ""))):
+            self.assertEqual(myairports.split_number(number), expected)
+
+    def test_departure_clears_a_stuck_flight(self):
+        dep = [flight("U2 2010", "EZY", "LFPG", -15)]
+        self.assertEqual(board.status_text(dep[0], "dep", NOW)[0], "DUE 16:22")
+        self.assertEqual(self.update("dep", dep, status="departed", gate="A6",
+                                     actual=(NOW - timedelta(minutes=12)).isoformat()), 1)
+        self.assertEqual(board.status_text(dep[0], "dep", NOW)[0], "DEPARTED 16:25")
+
+    def test_new_time_replaces_an_old_delay(self):
+        arr = [flight("U2 2010", "EZY", "LFPG", 30, status="Delayed", revised=NOW + timedelta(minutes=95))]
+        self.update("arr", arr, estimated=(NOW + timedelta(minutes=60)).isoformat(), baggage="7A")
+        self.assertEqual(board.status_text(arr[0], "arr", NOW)[0], "EXP 17:37")
+        self.assertEqual(board.where(arr[0], ""), "Belt 7A")
+
+    def test_newer_timetable_wins_and_boarding_is_ignored(self):
+        dep = [flight("U2 2010", "EZY", "LFPG", 90)]
+        self.update("dep", dep, status="boarding", gate="A6")
+        self.assertEqual((board.status_text(dep[0], "dep", NOW)[0], board.where(dep[0], "")), ("ON TIME", "Gate A6"))
+        self.update("dep", dep, at=NOW - timedelta(hours=3), status="cancelled")
+        self.assertEqual(board.status_text(dep[0], "dep", NOW)[0], "ON TIME")
+
+    def test_only_the_same_flight(self):
+        for number, mins in (("FR2010", 30), ("EZY2011", 30), ("EZY2010", 300)):
+            arr = [flight("U2 2010", "EZY", "LFPG", 30)]
+            self.assertEqual(self.update("arr", arr, flightNumber=number,
+                                         scheduled=(NOW + timedelta(minutes=mins)).isoformat()), 0)
+
+    def test_gate_and_times_survive_saving(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "flights.json"
+            t = timetable.Timetable(path, SLOTS, 400)
+            t.succeeded([], [flight("U2 2010", "EZY", "LFPG", 30)], NOW - timedelta(hours=1))
+            self.update("dep", t.dep, gate="A6")
+            t.succeeded([], [flight("U2 2010", "EZY", "LFPG", 30)], NOW)    # a new timetable has no gates
+            self.assertEqual(t.dep[0]["gate"], "A6")
+            self.assertEqual(timetable.Timetable(path, SLOTS, 400).dep, t.dep)
+
+    def test_asks_twice_only_when_the_data_is_old(self):
+        now, waits = datetime.now(board.LONDON), []
+        for ages, calls in (((1,), 1), ((90, 0), 2), ((90, 90), 2)):
+            replies = [{"scrapedAt": (now - timedelta(minutes=a)).isoformat(), "flights": [a]} for a in ages]
+            flights, _ = myairports.fetch("arr", lambda path: replies.pop(0), board.parse_time, board.LONDON, waits.append)
+            self.assertEqual((replies, flights), ([], [ages[-1]]))
+        self.assertEqual(len(waits), 2)
+
+    def test_stays_inside_the_daily_limit(self):
+        with tempfile.TemporaryDirectory() as d:
+            now, calls = NOW, []
+            for i in range(3 * 24 * 60):
+                now += timedelta(minutes=1)
+                c = myairports.Checker(Path(d) / "calls.json") if i % 30 == 0 else c   # restarts
+                if c.due(now):
+                    self.assertGreaterEqual(now.hour, 5)
+                    for _ in range(4):
+                        c.note_call(now)
+                        calls.append(now)
+            self.assertLessEqual(max(sum(c - timedelta(days=1) < x <= c for x in calls) for c in calls), 96)
+            self.assertGreaterEqual(len(calls), 2 * 88)
 
 
 class Planes(unittest.TestCase):

@@ -33,7 +33,13 @@ The free plan gives 400 units a month and each call costs 2, so the board splits
   non-commercial use. Aircraft are matched to flights using the open
   [VRS route data](https://github.com/vradarserver/standing-data).
 
-So a new delay or cancellation can take up to 3.5 hours to show in the day (8 overnight).
+- **Fresher delays, departures, gates and baggage belts** come from
+  [MyAirports](https://myairports.online/developers) if you add its free key on the settings page.
+  It is checked about every 50 minutes from 05:00 to midnight, using up to 96 of the free plan's
+  100 calls a day. If it stops working the board carries on without it.
+
+Without MyAirports, a new delay or cancellation can take up to 3.5 hours to show in the day
+(8 overnight).
 The plane shown is the planned type until the aircraft itself is seen, then the actual one.
 **DUE 17:00** means a flight should have happened by now but hasn't been seen; it is removed after
 30 minutes. When three or more are in that state the board fetches the timetable early, up to 8

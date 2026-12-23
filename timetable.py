@@ -24,7 +24,7 @@ WINDOW_BACK = 60         # minutes before now that each call covers
 WINDOW_LENGTH = 720      # minutes in total (the API's maximum)
 KEEP_HOURS = 6           # how long old flights stay in the file
 RETRY_MINUTES = (15, 30, 60)  # after a failed call; then wait for the next fetch time
-TIME_FIELDS = ("sched", "revised", "fetched")
+TIME_FIELDS = ("sched", "revised", "fetched", "checked")
 
 
 def write_json(path: Path, data) -> None:
@@ -59,15 +59,15 @@ def merge(old: list, new: list, now: datetime) -> list:
     """Replace the stretch of timetable the call covered, keeping what we've seen live."""
     start = now - timedelta(minutes=WINDOW_BACK)
     end = start + timedelta(minutes=WINDOW_LENGTH)
-    seen_live = [f for f in old if f.get("live")]
     fresh = []
     for fl in new:
         if not fl["sched"]:
             continue
         # a flight can be retimed, so match on number and roughly the same time
-        before = [f for f in seen_live if f["flight"] == fl["flight"]
+        before = [f for f in old if f["flight"] == fl["flight"]
                   and abs(f["sched"] - fl["sched"]) < timedelta(hours=3)]
-        fresh.append({**fl, "fetched": now, "live": before[0]["live"] if before else None})
+        kept = {k: next((f[k] for f in before if f.get(k)), None) for k in ("live", "gate", "belt")}
+        fresh.append({**fl, "fetched": now, "checked": None, **kept})
     have = {(f["flight"], f["sched"]) for f in fresh}
     kept = [f for f in old if (f["flight"], f["sched"]) not in have
             and now - timedelta(hours=KEEP_HOURS) < f["sched"]

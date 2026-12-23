@@ -1,5 +1,6 @@
 {
   "aerodatabox_key": "PASTE-YOUR-RAPIDAPI-KEY-HERE",
+  "myairports_key": "",
   "airport_icao": "EGCC",
   "monthly_units": 400,
   "flight_fetch_times": ["05:00", "08:00", "11:00", "14:00", "17:30", "21:00"],
