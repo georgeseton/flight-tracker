@@ -61,7 +61,12 @@
       <p class="help">3 to 15. Up to about 10 keeps the text full size; more than that shrinks it to fit.</p>
     </div>
     <div class="field">
-      <label for="page_seconds">Seconds before switching arrivals ⇄ departures</label>
+      <label for="pages">Pages of arrivals, and of departures</label>
+      <input type="number" id="pages" min="1" max="4">
+      <p class="help">2 shows two pages of arrivals, then two of departures. Empty pages are skipped.</p>
+    </div>
+    <div class="field">
+      <label for="page_seconds">Seconds each page shows for</label>
       <input type="number" id="page_seconds" min="5" max="120">
     </div>
     <div class="field">
@@ -157,7 +162,7 @@
 
 <script>
   const $ = id => document.getElementById(id);
-  const FIELDS = ["rows", "page_seconds", "display_app", "rare_types", "speak_answers", "web_search",
+  const FIELDS = ["rows", "pages", "page_seconds", "display_app", "rare_types", "speak_answers", "web_search",
                   "whisper_model", "low_credit_usd", "live_aircraft"];
   let dirty = false;
 
