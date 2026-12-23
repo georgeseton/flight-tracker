@@ -1,0 +1,207 @@
+"""Run with: python3 -m unittest discover tests"""
+import sys
+import tempfile
+import unittest
+import urllib.error
+from datetime import datetime, timedelta
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import board
+import live
+import timetable
+
+NOW = datetime(2026, 12, 23, 16, 37, tzinfo=board.LONDON)
+SLOTS = board.DEFAULT_CONFIG["flight_fetch_times"]
+
+# Real aircraft seen near Manchester on 23 Dec 2026, from adsb.fi:
+# callsign, hex, altitude, speed, climb, distance
+SEEN = [
+    ("RYR120R ", "4cadff", 1650, 135.7, -768, 4.930),
+    ("RAM818I ", "02007a", 3550, 145.1, -384, 10.752),
+    ("EXS79MW ", "406c80", 5350, 149.2, -704, 14.432),
+    ("EXS63H  ", "406add", 8175, 235.2, -832, 15.743),
+    ("EAI66L  ", "4caead", "ground", 37.5, 0, 0.048),
+    ("RYR9YQ  ", "4cae62", "ground", 2.8, None, 0.580),
+    ("EAG15S  ", "407e31", 13175, 137.6, 1024, 21.751),
+    ("RYR3YD  ", "4ca225", 1975, 248.7, 128, 12.482),   # going to Dublin
+    ("EZY61WP ", "4010ec", 1075, 120.3, -512, 16.928),  # landing at Liverpool
+    ("RYR46ZP ", "4d226a", 33925, 525.6, 1216, 35.315),  # passing over
+    (None, "425850", "ground", 0, None, 0.290),         # airport equipment
+]
+# Their routes in the VRS data
+ROUTES = {"RYR120R": "EIKN-EGCC", "RAM818I": "GMMN-EGCC", "EXS79MW": "LPFR-EGCC", "EXS63H": "EPKK-EGCC",
+          "EAI66L": "EIDW-EGCC", "RYR9YQ": "EGCC-LIMC", "EAG15S": "EGCC-EGAC", "RYR3YD": "EGNT-EIDW",
+          "EZY61WP": "LFPG-EGGP"}
+
+
+def aircraft(rows=SEEN):
+    return [{"flight": c, "hex": h, "alt_baro": a, "gs": s, "baro_rate": v, "dst": d, "seen_pos": 0.4}
+            for c, h, a, s, v, d in rows]
+
+
+def flight(number, icao, place, mins, now=NOW, **extra):
+    """A timetable flight due `mins` minutes from now."""
+    return {"flight": number, "airline": icao, "airline_icao": icao, "place": place, "place_icao": place,
+            "sched": now + timedelta(minutes=mins), "revised": None, "status": "Expected", "aircraft": "",
+            "callsign": "", "hex": "", "fetched": now - timedelta(hours=2), "live": None, **extra}
+
+
+class FakeRoutes:
+    def get(self, callsign):
+        r = ROUTES.get(callsign)
+        return r.split("-") if r else []
+
+
+def see(rows, arr, dep, now=NOW):
+    return live.apply(live.candidates(aircraft(rows), arr, dep), arr, dep, FakeRoutes(), "EGCC", now)
+
+
+class Matching(unittest.TestCase):
+    def setUp(self):
+        self.arr = [flight("FR 1234", "RYR", "EIKN", 4), flight("AT 818", "RAM", "GMMN", 10),
+                    flight("LS 896", "EXS", "LPFR", 8), flight("LS 904", "EXS", "LPFR", 200),
+                    flight("LS 950", "EXS", "EPKK", 12), flight("EI 3326", "EIN", "EIDW", -2),
+                    flight("FR 77", "RYR", "EIDW", 5), flight("U2 9", "EZY", "LFPG", 5)]
+        self.dep = [flight("FR 9", "RYR", "LIMC", 10), flight("EI 3611", "EIN", "EGAC", -8)]
+
+    def phases(self, flights):
+        return {f["flight"]: f["live"]["phase"] for f in flights if f["live"]}
+
+    def test_real_traffic(self):
+        see(SEEN, self.arr, self.dep)
+        self.assertEqual(self.phases(self.arr), {"FR 1234": "approaching", "AT 818": "approaching",
+                                                 "LS 896": "approaching", "LS 950": "approaching",
+                                                 "EI 3326": "landed"})   # still rolling out
+        self.assertEqual(self.phases(self.dep), {"FR 9": "at gate", "EI 3611": "departed"})
+
+    def test_landing(self):
+        see(SEEN, self.arr, self.dep)
+        later = NOW + timedelta(minutes=2)
+        see([("RYR120R", "4cadff", "ground", 60, 0, .3)], self.arr, self.dep, later)
+        self.assertEqual(board.status_text(self.arr[0], "arr", later), ("LANDED 16:39", "done"))
+        # still parked an hour on: the time doesn't move
+        see([("RYR120R", "4cadff", "ground", 0, 0, .3)], self.arr, self.dep, later + timedelta(hours=1))
+        self.assertEqual(self.arr[0]["live"]["at"], later)
+
+    def test_lost_just_before_touchdown(self):
+        see([("RYR120R", "4cadff", 600, 130, -700, 1.5)], self.arr, self.dep)
+        see([], self.arr, self.dep, NOW + timedelta(minutes=4))
+        self.assertEqual(self.phases(self.arr), {"FR 1234": "landed"})
+
+    def test_parked_with_old_callsign_is_not_a_landing(self):
+        see([("RYR120R", "4cadff", "ground", 0, 0, .3)], self.arr, self.dep)
+        self.assertEqual(self.phases(self.arr), {})
+
+    def test_does_not_guess_between_twins(self):
+        arr = [flight("LS 1", "EXS", "LPFR", 5), flight("LS 2", "EXS", "LPFR", 15)]
+        see([SEEN[2]], arr, [])
+        self.assertEqual(self.phases(arr), {})
+
+    def test_callsign_in_timetable_and_plain_number(self):
+        arr = [flight("LS 1", "EXS", "LPFR", 5), flight("LS 2", "EXS", "LPFR", 15, callsign="EXS79MW"),
+               flight("EK 17", "UAE", "OMDB", 5)]
+        see([SEEN[2], ("UAE17", "896001", 3000, 180, -700, 9)], arr, [])
+        self.assertEqual(self.phases(arr), {"LS 2": "approaching", "EK 17": "approaching"})
+
+    def test_cancelled_is_ignored(self):
+        arr = [flight("LS 1", "EXS", "LPFR", 5, status="Canceled")]
+        see([SEEN[2]], arr, [])
+        self.assertEqual(board.status_text(arr[0], "arr", NOW)[0], "CANCELLED")
+
+
+class Wording(unittest.TestCase):
+    def test_overdue_is_not_on_time(self):
+        self.assertEqual(board.status_text(flight("A 1", "EXS", "LPFR", 5), "arr", NOW)[0], "ON TIME")
+        self.assertEqual(board.status_text(flight("A 1", "EXS", "LPFR", -15), "arr", NOW)[0], "NO UPDATE")
+
+    def test_old_boarding_status_expires(self):
+        fl = flight("A 1", "EXS", "LPFR", 5, status="Boarding")
+        self.assertEqual(board.status_text(fl, "dep", NOW)[0], "ON TIME")
+        fl["fetched"] = NOW
+        self.assertEqual(board.status_text(fl, "dep", NOW)[0], "BOARDING")
+
+    def test_waiting_at_gate(self):
+        dep = [flight("FR 9", "RYR", "LIMC", -15)]
+        see(SEEN, [], dep)
+        self.assertEqual(board.status_text(dep[0], "dep", NOW)[0], "DELAYED")
+
+
+class Allowance(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.path = Path(self.dir.name) / "flights.json"
+        self.addCleanup(self.dir.cleanup)
+
+    def table(self):
+        return timetable.Timetable(self.path, SLOTS, 400)
+
+    def run_days(self, days, fail=False, restart_every=None):
+        t, now, calls = self.table(), NOW, []
+        for i in range(days * 24 * 12):
+            now += timedelta(minutes=5)
+            if restart_every and i % restart_every == 0:
+                t = self.table()
+            if t.due(now) and t.can_afford(now):
+                t.start_call(now)
+                calls.append(now)
+                t.failed(now, refund=False) if fail else t.succeeded([], [], now)
+        most = max(sum(c - timedelta(days=31) < x <= c for x in calls) for c in calls) * 2
+        return calls, most
+
+    def test_two_months_of_normal_running(self):
+        calls, most = self.run_days(62)
+        self.assertLessEqual(most, 374)
+        self.assertGreaterEqual(len(calls), 62 * 6)     # and it never had to skip one
+
+    def test_restarts_are_free(self):
+        steady = self.run_days(10)[0]
+        self.path.unlink()
+        self.assertEqual(self.run_days(10, restart_every=7)[0], steady)
+
+    def test_constant_failures_stay_inside(self):
+        self.assertLessEqual(self.run_days(62, fail=True, restart_every=2)[1], 390)
+
+    def test_coverage_never_runs_out(self):
+        """Just before each call, the stored timetable still reaches 2 hours ahead."""
+        mins = [int(s[:2]) * 60 + int(s[3:]) for s in SLOTS]
+        for a, b in zip(mins, mins[1:] + [mins[0] + 1440]):
+            self.assertGreaterEqual(a - timetable.WINDOW_BACK + timetable.WINDOW_LENGTH - b, 120)
+
+    def test_merge_and_reload(self):
+        t = self.table()
+        t.succeeded([flight("A 1", "EXS", "LPFR", 30), flight("A 2", "EXS", "LPFR", 60)], [], NOW)
+        t.arr[0]["live"] = {"phase": "landed", "seen": NOW, "at": NOW, "hex": "x", "callsign": "y"}
+        later = NOW + timedelta(hours=1)
+        t.succeeded([flight("A 1", "EXS", "LPFR", 35)], [], later)   # retimed, and A 2 withdrawn
+        again = self.table()
+        self.assertEqual([f["flight"] for f in again.arr], ["A 1"])
+        self.assertEqual(again.arr[0]["live"]["at"], NOW)
+        self.assertEqual(again.arr, t.arr)
+
+    def test_damaged_file(self):
+        self.path.write_text('{"arr": [')
+        self.assertTrue(self.table().due(NOW))
+
+
+class Routes(unittest.TestCase):
+    def test_cached_and_unknown(self):
+        asked = []
+
+        def fetch(url):
+            asked.append(url)
+            if "RYR120R" in url:
+                return {"airport_codes": "EIKN-EGCC"}
+            raise urllib.error.HTTPError(url, 404, "no", None, None)
+
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "routes.json"
+            for _ in range(2):
+                r = live.Routes(path)
+                r.lookup(["RYR120R", "ZZZ1"], fetch, NOW)
+                self.assertEqual((r.get("RYR120R"), r.get("ZZZ1")), (["EIKN", "EGCC"], []))
+        self.assertEqual(len(asked), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

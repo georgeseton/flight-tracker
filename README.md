@@ -22,8 +22,19 @@ marked "DEMO DATA" in the corner. Weather is always live.
 2. Copy `config.example.json` to `config.json` and paste in your key.
 3. Restart `board.py`.
 
-Flights refresh every 5 minutes (`flights_refresh_seconds`). Check your plan's
-monthly allowance and raise this if you're getting close to it.
+The free plan gives 400 units a month and each call costs 2, so the board splits the job:
+
+- **Timetable, delays and cancellations** come from AeroDataBox six times a day
+  (`flight_fetch_times`), about 372 units a month. Each call covers the next 11 hours and is
+  stored in `flights.json`, so restarting the board doesn't use any more. It counts every call
+  and stops before the limit (`monthly_units`).
+- **Approaching, landed, taxiing and departed** come from [adsb.fi](https://adsb.fi) every
+  minute, with [adsb.lol](https://adsb.lol) as a backup. Both are free with no key, for personal,
+  non-commercial use. Aircraft are matched to flights using the open
+  [VRS route data](https://github.com/vradarserver/standing-data).
+
+So a new delay or cancellation can take up to 3.5 hours to show in the day (8 overnight).
+**NO UPDATE** means a flight should have happened by now but hasn't been seen.
 If the API fails, the board keeps showing the last good data.
 
 ## 3. On the Raspberry Pi
@@ -73,7 +84,7 @@ Open **http://flightboard.local:8080/settings** from any phone or laptop on the 
 On your own computer it's http://localhost:8080/settings.
 
 From there he can change the rare aircraft list, rows per page, page timing, read-aloud,
-speech model, web search, the AI credit balance, the API keys, and how often flights refresh,
+speech model, web search, the AI credit balance, the API keys, and live aircraft tracking,
 and he can restart the board. Changes apply straight away and are saved to `config.json`.
 API keys only ever show their last 4 characters.
 

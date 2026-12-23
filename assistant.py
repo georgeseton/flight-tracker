@@ -96,7 +96,7 @@ TOOLS = [
     {
         "name": "get_flights",
         "description": "Manchester Airport (EGCC) arrivals and/or departures from the live board. "
-                       "Covers roughly 2 hours ago to 10 hours ahead. Each flight has scheduled time, "
+                       "Covers roughly the last hour to 8 hours ahead. Each flight has scheduled time, "
                        "flight number, airline, origin/destination, aircraft model and status.",
         "input_schema": {
             "type": "object",
@@ -122,7 +122,7 @@ enthusiast near Manchester Airport. He taps the screen and asks you things out l
 - Your answer is shown in large text on a 7-inch screen and may be read aloud, so keep it to \
 one to three short sentences. Plain text only: no markdown, lists or emoji.
 - For Manchester flights, aircraft and weather, use the tools. Times are UK local time.
-- The flight data only covers about 2 hours back to 10 hours ahead. If something isn't in it, \
+- The flight data only covers about the last hour to 8 hours ahead. If something isn't in it, \
 say so plainly rather than guessing.
 - The runway in use is an estimate from the wind, so say "probably".
 - For anything else, use web search if you need current facts, otherwise just answer.
