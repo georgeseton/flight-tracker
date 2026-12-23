@@ -42,6 +42,14 @@
   .savebar .msg { font-size: 14px; color: var(--grey); max-width: 360px; }
   .hidden { display: none !important; }
   .help a { color: inherit; }
+  .ideas { list-style: none; margin: 16px 0; }
+  .ideas li { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; border-top: 1px solid var(--line); }
+  .ideas input { width: 24px; height: 24px; accent-color: var(--amber); flex: none; }
+  .ideas label { flex: 1; min-width: 0; margin: 0; font-weight: 400; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .ideas small { display: block; color: var(--grey); }
+  .ideas .done { color: var(--grey); text-decoration: line-through; }
+  .ideas button { padding: 6px 10px; font-size: 13px; }
+  #ideaText { min-height: 80px; font-family: inherit; margin-bottom: 8px; }
 </style>
 </head>
 <body>
@@ -149,6 +157,16 @@
     </div>
   </section>
 
+  <section id="ideas">
+    <h2>Future enhancements</h2>
+    <label for="ideaText">What would you like the board to do?</label>
+    <textarea id="ideaText" maxlength="1000" placeholder="e.g. show where each plane is on a map"></textarea>
+    <div class="row"><button class="primary" id="addIdea">Add to the list</button>
+      <span class="help" id="ideaMsg"></span></div>
+    <ul class="ideas" id="ideaList"></ul>
+    <p class="help">Saved straight away. Tick an idea when it's done.</p>
+  </section>
+
   <section>
     <h2>Restart</h2>
     <p class="help" style="margin-bottom:12px">If the board ever gets stuck, this restarts it. It takes about 10 seconds.</p>
@@ -214,7 +232,7 @@
   }
 
   document.addEventListener("input", e => {
-    if (e.target.id === "credit") return;
+    if (e.target.id === "credit" || e.target.closest("#ideas")) return;   // saved separately
     dirty = true; msg("Unsaved changes", "warn");
   });
 
@@ -249,7 +267,42 @@
     }, 3000);
   });
 
-  window.addEventListener("beforeunload", e => { if (dirty) e.preventDefault(); });
+  // ---------------------------------------------------------------- future enhancements
+  function showIdeas(ideas) {
+    $("ideaList").innerHTML = "";
+    for (const idea of [...ideas].sort((a, b) => a.done - b.done || a.id - b.id)) {
+      const li = document.createElement("li");
+      const tick = Object.assign(document.createElement("input"), {type: "checkbox", id: "idea" + idea.id, checked: idea.done});
+      const label = Object.assign(document.createElement("label"), {htmlFor: tick.id});
+      label.append(Object.assign(document.createElement("span"), {textContent: idea.text, className: idea.done ? "done" : ""}),
+                   Object.assign(document.createElement("small"), {textContent: "Added " +
+                     new Date(idea.added + "T12:00").toLocaleDateString("en-GB", {day: "numeric", month: "long", year: "numeric"})}));
+      const remove = Object.assign(document.createElement("button"), {className: "secondary", textContent: "Remove"});
+      tick.addEventListener("change", () => changeIdeas({id: idea.id, done: tick.checked}));
+      remove.addEventListener("click", () => { if (confirm("Remove this from the list?")) changeIdeas({remove: idea.id}); });
+      li.append(tick, label, remove);
+      $("ideaList").append(li);
+    }
+  }
+
+  async function changeIdeas(body) {
+    try {
+      showIdeas((await call("/api/ideas", body)).ideas);
+      if (body) $("ideaMsg").textContent = "";
+      return true;
+    } catch (e) {
+      $("ideaMsg").textContent = e.message; $("ideaMsg").className = "help bad";
+      if (body) changeIdeas();   // put the list back to what's really saved
+      return false;
+    }
+  }
+
+  $("addIdea").addEventListener("click", async () => {
+    if (await changeIdeas({add: $("ideaText").value})) $("ideaText").value = "";
+  });
+
+  window.addEventListener("beforeunload", e => { if (dirty || $("ideaText").value.trim()) e.preventDefault(); });
+  changeIdeas();
   load();
   setInterval(() => { if (!dirty) load(); }, 30000);
 </script>
