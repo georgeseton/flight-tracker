@@ -39,7 +39,7 @@
   .dots i.on { background: var(--amber); }
   .dots i.first { margin-left: 2.4vh; }
   h1 small { font-size: 3vh; letter-spacing: .1em; color: var(--dim); }
-  .grid { display: grid; grid-template-columns: 13% 17% 1fr 28%; align-items: center; column-gap: 1.2vw; }
+  .grid { display: grid; grid-template-columns: 10% 15% 1fr 18% 26%; align-items: center; column-gap: 1.2vw; }
   .cols { font-size: 2.2vh; color: var(--dim); letter-spacing: .2em; padding: 0 1.2vw .8vh; }
   #rows { flex: 1; min-height: 0; container-type: size; display: flex; flex-direction: column; gap: .6vh;
     perspective: 800px; }
@@ -51,6 +51,9 @@
   .row:nth-child(even) { background: var(--row2); }
   .row span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .row .time { color: var(--white); }
+  .row .plane { font-size: .5em; line-height: 1.12; color: var(--white); }
+  .row .plane span { display: block; }
+  .row .plane span + span { color: var(--grey); }
   .row .st { color: var(--white); }
   .row .st.live { color: var(--green); }
   .row .st.warn { color: var(--orange); }
@@ -113,7 +116,7 @@
         <button id="askBtn" class="ask-btn hidden">🎤 ASK</button>
       </div>
     </div>
-    <div class="grid cols"><span>TIME</span><span>FLIGHT</span><span id="placeHead">FROM</span><span>STATUS</span></div>
+    <div class="grid cols"><span>TIME</span><span>FLIGHT</span><span id="placeHead">FROM</span><span>AIRLINE</span><span>STATUS</span></div>
     <div id="rows"></div>
   </section>
 
@@ -156,6 +159,8 @@
     return data ? Math.max(1, Math.min(data.pages, Math.ceil(flightsOn(kind).length / data.rows))) : 1;
   }
 
+  const shortPlace = p => p.replace(/ Island$/, "").toUpperCase();   // "Tenerife Island"
+
   function renderDots() {
     $("dots").innerHTML = "";
     for (const kind of ["arr", "dep"])
@@ -185,8 +190,10 @@
       row.style.animationDelay = (i * 0.06) + "s";
       if (!f) { row.className = "row grid empty"; rows.appendChild(row); continue; }
       row.className = "row grid" + (f.cls === "done" ? " done" : "") + (f.rare ? " rare" : "");
+      const plane = span("plane");
+      plane.append(span("", f.airline), span("", f.plane));
       row.append(span("time", f.time), span("flight", (f.rare ? "★" : "") + f.flight),
-                 span("place", f.place.toUpperCase()), span("st " + f.cls, f.status));
+                 span("place", shortPlace(f.place)), plane, span("st " + f.cls, f.status));
       rows.appendChild(row);
     }
   }

@@ -29,6 +29,7 @@ from zoneinfo import ZoneInfo
 
 import assistant
 import live
+import planes
 import timetable
 
 HERE = Path(__file__).resolve().parent
@@ -208,13 +209,15 @@ def build_board(arrivals: list, departures: list) -> dict:
                 continue  # never got updated - most likely long gone
             if cls not in ("done", "live") and effective < now - timedelta(hours=4):
                 continue
-            rare = is_rare(fl["aircraft"])
+            model = planes.model(fl)
+            rare = is_rare(model)
             rows.append({
                 "time": fl["sched"].strftime("%H:%M"),
                 "flight": fl["flight"],
                 "place": fl["place"],
                 "airline": fl["airline"],
-                "aircraft": fl["aircraft"],
+                "aircraft": model,
+                "plane": planes.short(model),
                 "status": text,
                 "cls": cls,
                 "rare": rare,
@@ -222,7 +225,7 @@ def build_board(arrivals: list, departures: list) -> dict:
             })
             if rare and cls != "done":
                 out["rare"].append({"kind": kind, "flight": fl["flight"], "airline": fl["airline"],
-                                    "aircraft": fl["aircraft"], "place": fl["place"],
+                                    "aircraft": model, "place": fl["place"],
                                     "time": effective.strftime("%H:%M"), "_t": effective})
         rows.sort(key=lambda r: r["_t"])
         for r in rows:
@@ -341,12 +344,12 @@ def run_tool(name: str, args: dict) -> dict:
                 continue
             rows = []
             for fl in sorted((f for f in current_flights(kind) if f["sched"]), key=lambda f: f["sched"]):
-                if want and want not in fl["aircraft"].lower():
+                if want and want not in planes.model(fl).lower():
                     continue
                 text, _ = status_text(fl, kind)
                 rows.append({"scheduled": fl["sched"].strftime("%a %H:%M"), "flight": fl["flight"],
                              "airline": fl["airline"], ("from" if kind == "arr" else "to"): fl["place"],
-                             "aircraft": fl["aircraft"] or "unknown", "status": text})
+                             "aircraft": planes.model(fl) or "unknown", "status": text})
             out[label] = rows[:60]
         with LOCK:
             updated = STATE["flights_at"]

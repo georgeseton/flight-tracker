@@ -34,6 +34,7 @@ The free plan gives 400 units a month and each call costs 2, so the board splits
   [VRS route data](https://github.com/vradarserver/standing-data).
 
 So a new delay or cancellation can take up to 3.5 hours to show in the day (8 overnight).
+The plane shown is the planned type until the aircraft itself is seen, then the actual one.
 **DUE 17:00** means a flight should have happened by now but hasn't been seen; it is removed after
 30 minutes. When three or more are in that state the board fetches the timetable early, up to 8
 times in 31 days.
