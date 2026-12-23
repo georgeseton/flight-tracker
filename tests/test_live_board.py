@@ -108,6 +108,16 @@ class Matching(unittest.TestCase):
         see([SEEN[2], ("UAE17", "896001", 3000, 180, -700, 9)], arr, [])
         self.assertEqual(self.phases(arr), {"LS 2": "approaching", "EK 17": "approaching"})
 
+    def test_diverted_here(self):
+        """RYR3YD usually goes to Dublin; the timetable names its aircraft on a flight here."""
+        for alt, dist, expected in ((1975, 5, {"FR 457": "approaching"}), (1975, 12.5, {}), (9000, 5, {})):
+            arr = [flight("FR 457", "RYR", "", 5, hex="4ca225")]
+            see([("RYR3YD", "4ca225", alt, 150, -700, dist)], arr, [])
+            self.assertEqual(self.phases(arr), expected)
+        arr = [flight("FR 457", "RYR", "", 5, hex="other")]
+        see([("RYR3YD", "4ca225", 1975, 150, -700, 5)], arr, [])
+        self.assertEqual(self.phases(arr), {})
+
     def test_cancelled_is_ignored(self):
         arr = [flight("LS 1", "EXS", "LPFR", 5, status="Canceled")]
         see([SEEN[2]], arr, [])
@@ -117,7 +127,12 @@ class Matching(unittest.TestCase):
 class Wording(unittest.TestCase):
     def test_overdue_is_not_on_time(self):
         self.assertEqual(board.status_text(flight("A 1", "EXS", "LPFR", 5), "arr", NOW)[0], "ON TIME")
-        self.assertEqual(board.status_text(flight("A 1", "EXS", "LPFR", -15), "arr", NOW)[0], "NO UPDATE")
+        self.assertEqual(board.status_text(flight("A 1", "EXS", "LPFR", -15), "arr", NOW)[0], "DUE 16:22")
+
+    def test_unseen_flight_is_dropped_after_half_an_hour(self):
+        now = datetime.now(board.LONDON)
+        arr = [flight("A 1", "EXS", "LPFR", -25, now), flight("A 2", "EXS", "LPFR", -35, now)]
+        self.assertEqual([f["flight"] for f in board.build_board(arr, [])["arrivals"]], ["A 1"])
 
     def test_old_boarding_status_expires(self):
         fl = flight("A 1", "EXS", "LPFR", 5, status="Boarding")
@@ -165,6 +180,35 @@ class Allowance(unittest.TestCase):
 
     def test_constant_failures_stay_inside(self):
         self.assertLessEqual(self.run_days(62, fail=True, restart_every=2)[1], 390)
+
+    def test_early_calls_fit_beside_the_normal_ones(self):
+        """Even if flights are always stuck, no fixed fetch time is ever missed."""
+        t, now, calls, early = self.table(), NOW, 0, []
+        for i in range(62 * 24 * 12):
+            now += timedelta(minutes=5)
+            if i % 50 == 0:
+                t = self.table()    # restarts don't reset the count
+            if t.due(now):
+                self.assertTrue(t.can_afford(now))
+                t.start_call(now)
+                t.succeeded([], [], now)
+            elif t.can_call_early(now):
+                t.start_call(now, early=True)
+                t.succeeded([], [], now)
+                early.append(now)
+            self.assertLessEqual(t.units_used(now), 390)
+        self.assertEqual(len(early), 16)
+
+    def test_stuck_flights(self):
+        arr = [flight("A 1", "EXS", "LPFR", -15), flight("A 2", "EXS", "LPFR", -20),
+               flight("A 3", "EXS", "LPFR", 5),                      # not due yet
+               flight("A 4", "EXS", "LPFR", -20, fetched=NOW),       # already checked since
+               flight("A 5", "EXS", "LPFR", -90),                    # long gone
+               flight("A 6", "EXS", "LPFR", -15, status="Arrived")]
+        t = self.table()
+        t.arr, t.dep = arr, [flight("A 7", "EXS", "LPFR", -12)]
+        with mock.patch.object(board, "TABLE", t):
+            self.assertEqual(board.stuck_flights(NOW), 3)
 
     def test_coverage_never_runs_out(self):
         """Just before each call, the stored timetable still reaches 2 hours ahead."""

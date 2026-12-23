@@ -34,7 +34,9 @@ The free plan gives 400 units a month and each call costs 2, so the board splits
   [VRS route data](https://github.com/vradarserver/standing-data).
 
 So a new delay or cancellation can take up to 3.5 hours to show in the day (8 overnight).
-**NO UPDATE** means a flight should have happened by now but hasn't been seen.
+**DUE 17:00** means a flight should have happened by now but hasn't been seen; it is removed after
+30 minutes. When three or more are in that state the board fetches the timetable early, up to 8
+times in 31 days.
 If the API fails, the board keeps showing the last good data.
 
 ## 3. On the Raspberry Pi

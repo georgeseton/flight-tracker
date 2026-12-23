@@ -18,6 +18,8 @@ from pathlib import Path
 UNITS_PER_CALL = 2
 ALLOWANCE_DAYS = 31      # rolling, so it holds whatever day the plan renews
 SPARE_UNITS = 10         # never spend the last few
+EXTRA_CALLS = 8          # early calls allowed per 31 days, on top of the fixed times
+EXTRA_GAP = 45           # minutes between an early call and the calls either side
 WINDOW_BACK = 60         # minutes before now that each call covers
 WINDOW_LENGTH = 720      # minutes in total (the API's maximum)
 KEEP_HOURS = 6           # how long old flights stay in the file
@@ -82,6 +84,7 @@ class Timetable:
         self.arr = [_unpack(f) for f in saved.get("arr", [])]
         self.dep = [_unpack(f) for f in saved.get("dep", [])]
         self.calls = [datetime.fromisoformat(t) for t in saved.get("calls", [])]
+        self.extras = [datetime.fromisoformat(t) for t in saved.get("extras", [])]
         self.last_ok = datetime.fromisoformat(saved["last_ok"]) if saved.get("last_ok") else None
         self.failures = 0
         self.last_failure = None
@@ -90,6 +93,7 @@ class Timetable:
         write_json(self.path, {
             "arr": [_pack(f) for f in self.arr], "dep": [_pack(f) for f in self.dep],
             "calls": [t.isoformat() for t in self.calls],
+            "extras": [t.isoformat() for t in self.extras],
             "last_ok": self.last_ok.isoformat() if self.last_ok else None})
 
     # ---- allowance
@@ -124,11 +128,23 @@ class Timetable:
         self.failures = 0
         return True
 
+    def can_call_early(self, now: datetime) -> bool:
+        """Is there room for a call before the next fetch time?"""
+        self.extras = [t for t in self.extras if t > now - timedelta(days=ALLOWANCE_DAYS)]
+        gap = timedelta(minutes=EXTRA_GAP)
+        return (len(self.extras) < EXTRA_CALLS and self.can_afford(now)
+                and bool(self.last_ok) and self.last_ok >= self.last_slot(now)
+                and now - self.last_ok >= gap
+                and all(now - t >= gap for t in self.extras)
+                and self.last_slot(now + gap) == self.last_slot(now))
+
     # ---- recording calls
 
-    def start_call(self, now: datetime) -> None:
+    def start_call(self, now: datetime, early: bool = False) -> None:
         """Written down before calling, so a crash or power cut can't hide a call."""
         self.calls.append(now)
+        if early:
+            self.extras.append(now)
         self.save()
 
     def succeeded(self, arr: list, dep: list, now: datetime) -> None:

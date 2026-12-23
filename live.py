@@ -29,6 +29,8 @@ LOOKUPS_PER_POLL = 10
 MAX_ALTITUDE = 25000     # higher than this within 60 nm is just passing over
 APPROACH_NM = 40
 AIRFIELD_NM = 2.5
+LANDING_NM = 8           # this close and low, it is landing here whatever its usual route
+LANDING_ALTITUDE = 3000
 LIVE_MINUTES = 10        # how long a sighting still counts as live
 
 # Airlines whose flights are flown under a sister company's callsign
@@ -150,7 +152,10 @@ def match(ac: dict, arr: list, dep: list, route: list, airport: str, now: dateti
 
     if route:
         if airport not in route:
-            return None
+            # usually just passing, but it could be diverted, or the route out of date
+            landing = ac["dist"] <= LANDING_NM and ac["alt"] <= LANDING_ALTITUDE
+            return closest([(k, f) for k, f in open_flights
+                            if k == "arr" and ac["hex"] and f["hex"] == ac["hex"]]) if landing else None
         i = route.index(airport)
         before, after = set(route[:i]), set(route[i + 1:])
         return closest([(k, f) for k, f in open_flights
